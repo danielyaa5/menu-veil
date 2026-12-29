@@ -6,7 +6,7 @@ final class MenuVeilCoreTests: XCTestCase {
     private let screen = CGRect(x: 0, y: 0, width: 1440, height: 903)
     private let visible = CGRect(x: 0, y: 0, width: 1440, height: 872) // 31pt menu bar
 
-    func testVeilRectUsesExactAccessibilityFramesWithFullGlyphPadding() {
+    func testVeilLayoutUsesExactAccessibilityFramesWithFullGlyphPadding() {
         let axItems = [
             CGRect(x: 10, y: 0, width: 34, height: 30),   // Apple
             CGRect(x: 43, y: 0, width: 93, height: 30),   // App Name
@@ -16,62 +16,64 @@ final class MenuVeilCoreTests: XCTestCase {
             CGRect(x: 268, y: 0, width: 70, height: 30)   // Window
         ]
 
-        let rect = VeilGeometry.veilRect(
+        let layout = VeilGeometry.veilLayout(
             screenFrame: screen,
             visibleFrame: visible,
             detectedItemFramesAX: axItems,
             scope: .appMenusOnly
         )
 
-        XCTAssertNotNil(rect)
-        XCTAssertEqual(rect!.minX, 135 - VeilGeometry.edgeFadePadding, accuracy: 0.01)
-        XCTAssertEqual(rect!.maxX, 338 + VeilGeometry.edgeFadePadding, accuracy: 0.01)
-        XCTAssertEqual(rect!.height, 30, accuracy: 0.01)
-        XCTAssertEqual(rect!.maxY, 903, accuracy: 0.01)
+        XCTAssertNotNil(layout)
+        XCTAssertEqual(layout!.veilRect.minX, 135 - VeilGeometry.edgeFadePadding, accuracy: 0.01)
+        XCTAssertEqual(layout!.veilRect.maxX, 338 + VeilGeometry.edgeFadePadding, accuracy: 0.01)
+        XCTAssertEqual(layout!.fullAppMenusMaxX, 338 + VeilGeometry.edgeFadePadding, accuracy: 0.01)
+        XCTAssertEqual(layout!.veilRect.height, 30, accuracy: 0.01)
+        XCTAssertEqual(layout!.veilRect.maxY, 903, accuracy: 0.01)
     }
 
-    func testVeilRectCoversOverflowChevronWhenRequested() {
+    func testVeilLayoutStopsBeforeLeftmostExpandedNativeStatusIconWhileKeepingFullMenuRevealSpan() {
         let axItems = [
-            CGRect(x: 10, y: 0, width: 34, height: 30),
-            CGRect(x: 43, y: 0, width: 72, height: 30),
-            CGRect(x: 114, y: 0, width: 509, height: 30) // Chrome File..Help
+            CGRect(x: 10, y: 0, width: 34, height: 30),   // Apple
+            CGRect(x: 43, y: 0, width: 72, height: 30),   // Chrome
+            CGRect(x: 114, y: 0, width: 509, height: 30)  // File..Help (ends at 623)
         ]
-        let chevron = CGRect(x: 640, y: 1, width: 18, height: 27)
 
-        let rect = VeilGeometry.veilRect(
+        // Native macOS 27 expanded overflow icons reach all the way left to x = 306
+        let layout = VeilGeometry.veilLayout(
             screenFrame: screen,
             visibleFrame: visible,
             detectedItemFramesAX: axItems,
             scope: .appMenusOnly,
-            overflowIndicatorFrameAX: chevron,
-            coverOverflowIndicator: true
+            leftmostDrawnStatusItemMinX: 306
         )
 
-        XCTAssertNotNil(rect)
-        XCTAssertEqual(rect!.maxX, chevron.maxX + 2, accuracy: 0.01)
+        XCTAssertNotNil(layout)
+        XCTAssertEqual(layout!.veilRect.minX, 114 - VeilGeometry.edgeFadePadding, accuracy: 0.01)
+        XCTAssertEqual(layout!.veilRect.maxX, 310, accuracy: 0.01, "Veil stops in the blank left padding of the leftmost real status icon (306 + 4)")
+        XCTAssertEqual(layout!.fullAppMenusMaxX, 623 + VeilGeometry.edgeFadePadding, accuracy: 0.01)
     }
 
-    func testVeilRectIncludesAppNameWhenConfigured() {
+    func testVeilLayoutIncludesAppNameWhenConfigured() {
         let axItems = [
             CGRect(x: 10, y: 0, width: 34, height: 30),
             CGRect(x: 43, y: 0, width: 93, height: 30),
             CGRect(x: 135, y: 0, width: 42, height: 30)
         ]
 
-        let rect = VeilGeometry.veilRect(
+        let layout = VeilGeometry.veilLayout(
             screenFrame: screen,
             visibleFrame: visible,
             detectedItemFramesAX: axItems,
             scope: .includeAppName
         )
 
-        XCTAssertNotNil(rect)
-        XCTAssertEqual(rect!.minX, 43 - VeilGeometry.edgeFadePadding, accuracy: 0.01)
-        XCTAssertEqual(rect!.maxX, 177 + VeilGeometry.edgeFadePadding, accuracy: 0.01)
+        XCTAssertNotNil(layout)
+        XCTAssertEqual(layout!.veilRect.minX, 43 - VeilGeometry.edgeFadePadding, accuracy: 0.01)
+        XCTAssertEqual(layout!.veilRect.maxX, 177 + VeilGeometry.edgeFadePadding, accuracy: 0.01)
     }
 
-    func testVeilRectFallbackUsesMeasuredAppNameWidthAndRespectsStatusItem() {
-        let rect = VeilGeometry.veilRect(
+    func testVeilLayoutFallbackUsesMeasuredAppNameWidthAndRespectsStatusItem() {
+        let layout = VeilGeometry.veilLayout(
             screenFrame: screen,
             visibleFrame: visible,
             detectedItemFramesAX: nil,
@@ -81,72 +83,53 @@ final class MenuVeilCoreTests: XCTestCase {
             statusItemMinX: 400
         )
 
-        XCTAssertNotNil(rect)
-        XCTAssertEqual(rect!.minX, 43 + 72 + 16, accuracy: 0.01)
-        XCTAssertEqual(rect!.maxX, 371, accuracy: 0.01)
+        XCTAssertNotNil(layout)
+        XCTAssertEqual(layout!.veilRect.minX, 43 + 72 + 16, accuracy: 0.01)
+        XCTAssertEqual(layout!.veilRect.maxX, 371, accuracy: 0.01)
     }
 
-    func testVeilRectReturnsNilWhenMenuBarAutoHidden() {
-        let rect = VeilGeometry.veilRect(
+    func testVeilLayoutReturnsNilWhenMenuBarAutoHidden() {
+        let layout = VeilGeometry.veilLayout(
             screenFrame: screen,
             visibleFrame: screen,
             detectedItemFramesAX: nil,
             scope: .appMenusOnly
         )
 
-        XCTAssertNil(rect)
+        XCTAssertNil(layout)
     }
 
-    func testInlineIconLayoutPacksRightAlignedAndPreservesLeftRevealReserve() {
-        let veil = CGRect(x: 110, y: 873, width: 150, height: 30)
-        let items = [
-            InlineIconSlotSpec(id: "a", width: 32),
-            InlineIconSlotSpec(id: "b", width: 32),
-            InlineIconSlotSpec(id: "c", width: 32),
-            InlineIconSlotSpec(id: "d", width: 32),
-            InlineIconSlotSpec(id: "e", width: 32)
-        ]
+    func testTriggerZoneIgnoresNativeStatusIconsWhenVeiledAndKeepsFullMenuSpanWhenRevealed() {
+        let layout = VeilLayoutResult(
+            veilRect: CGRect(x: 106, y: 873, width: 198, height: 30), // stops at 304 (icons start at 306)
+            fullAppMenusMaxX: 631
+        )
 
-        let layout = VeilGeometry.layoutInlineIcons(items: items, in: veil)
-        // Available width: 150 - 4 (rightInset) - 18 (leftReserve) = 128pt -> fits 3 items (32*3 + 2*2 = 100pt), 4th would be 134pt > 128pt
-        XCTAssertEqual(layout.placed.count, 3)
-        XCTAssertEqual(layout.overflowCount, 2)
-        XCTAssertGreaterThanOrEqual(layout.placed.last!.localFrame.minX, VeilGeometry.inlineIconsLeftReserve)
-        XCTAssertEqual(layout.globalOccupiedMinX!, veil.minX + layout.placed.last!.localFrame.minX, accuracy: 0.01)
-    }
-
-    func testTriggerZonePreservesClickabilityOverInlineIconsAndRevealsOnLeftZone() {
-        let veil = CGRect(x: 110, y: 873, width: 520, height: 30)
-        let iconsMinX: CGFloat = 350
-
-        // Hovering directly onto the mirrored overflow icons does NOT dismiss them
+        // Hovering over a real expanded status icon at x=350 must NOT trigger reveal
         XCTAssertFalse(VeilGeometry.isMouseInTriggerZone(
-            mouseLocation: CGPoint(x: 420, y: 890),
+            mouseLocation: CGPoint(x: 350, y: 890),
             screenFrame: screen,
-            veilRect: veil,
+            layout: layout,
             triggerZone: .leftMenuStrip,
-            isCurrentlyRevealed: false,
-            inlineIconsMinX: iconsMinX
+            isCurrentlyRevealed: false
         ))
 
-        // Hovering over the app name / left reveal zone DOES reveal File..Help
+        // Hovering over Apple / App Name / left veil strip DOES trigger reveal
         XCTAssertTrue(VeilGeometry.isMouseInTriggerZone(
-            mouseLocation: CGPoint(x: 80, y: 890),
+            mouseLocation: CGPoint(x: 90, y: 890),
             screenFrame: screen,
-            veilRect: veil,
+            layout: layout,
             triggerZone: .leftMenuStrip,
-            isCurrentlyRevealed: false,
-            inlineIconsMinX: iconsMinX
+            isCurrentlyRevealed: false
         ))
 
-        // Once revealed, moving right across File -> Help (including x=420) keeps menus revealed
+        // Once revealed, moving rightward across Bookmarks / Window / Help (x=550) stays revealed
         XCTAssertTrue(VeilGeometry.isMouseInTriggerZone(
-            mouseLocation: CGPoint(x: 420, y: 890),
+            mouseLocation: CGPoint(x: 550, y: 890),
             screenFrame: screen,
-            veilRect: veil,
+            layout: layout,
             triggerZone: .leftMenuStrip,
-            isCurrentlyRevealed: true,
-            inlineIconsMinX: iconsMinX
+            isCurrentlyRevealed: true
         ))
     }
 
@@ -175,19 +158,9 @@ final class MenuVeilCoreTests: XCTestCase {
         XCTAssertTrue(sm.shouldShowVeil)
     }
 
-    func testPauseOverridesVeil() {
-        var sm = HoverVeilStateMachine()
-        XCTAssertTrue(sm.shouldShowVeil)
-        sm.setPaused(true)
-        XCTAssertFalse(sm.shouldShowVeil)
-        sm.setPaused(false)
-        XCTAssertTrue(sm.shouldShowVeil)
-    }
-
     func testMissionControlClassifierIgnoresStageManagerLayer19Windows() {
         let displays = [CGRect(x: 0, y: 0, width: 1440, height: 903)]
 
-        // Stage Manager off-screen thumbnails at layer 19 must NOT trigger Mission Control hiding
         XCTAssertFalse(VeilGeometry.isMissionControlWindow(
             ownerName: "WindowManager",
             layer: 19,
@@ -201,7 +174,6 @@ final class MenuVeilCoreTests: XCTestCase {
             displayBoundsList: displays
         ))
 
-        // Real Mission Control Spaces Bar (layer 14) and ExposeShieldWindow (layer 19) MUST trigger hiding
         XCTAssertTrue(VeilGeometry.isMissionControlWindow(
             ownerName: "WindowManager",
             layer: 14,
@@ -216,23 +188,12 @@ final class MenuVeilCoreTests: XCTestCase {
         ))
     }
 
-    func testVeilRectNeverOverlapsLeftmostVisibleStatusIcon() {
-        let axItems = [
-            CGRect(x: 10, y: 0, width: 34, height: 30),
-            CGRect(x: 43, y: 0, width: 93, height: 30),
-            CGRect(x: 135, y: 0, width: 203, height: 30)
-        ]
-        let staleChevron = CGRect(x: 410, y: 1, width: 18, height: 27)
-        let rect = VeilGeometry.veilRect(
-            screenFrame: screen,
-            visibleFrame: visible,
-            detectedItemFramesAX: axItems,
-            scope: .appMenusOnly,
-            overflowIndicatorFrameAX: staleChevron,
-            coverOverflowIndicator: true,
-            leftmostVisibleStatusItemMinX: 378
-        )
-        XCTAssertNotNil(rect)
-        XCTAssertLessThanOrEqual(rect!.maxX, 376, "Veil must never cover a visible right-side status icon")
+    func testPauseOverridesVeil() {
+        var sm = HoverVeilStateMachine()
+        XCTAssertTrue(sm.shouldShowVeil)
+        sm.setPaused(true)
+        XCTAssertFalse(sm.shouldShowVeil)
+        sm.setPaused(false)
+        XCTAssertTrue(sm.shouldShowVeil)
     }
 }

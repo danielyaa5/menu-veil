@@ -10,9 +10,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         overlay.statusItemMinXProvider = { [weak statusBar] screen in
             statusBar?.statusItemMinX(on: screen)
         }
-        overlay.onOpenOwnMenuAtView = { [weak statusBar] view in
-            statusBar?.popUpMenu(anchoredTo: view)
-        }
         overlay.onStateChanged = { [weak statusBar] in
             statusBar?.updateIcon()
         }

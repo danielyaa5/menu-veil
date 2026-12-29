@@ -12,7 +12,7 @@ final class VeilPreferences {
         static let isPaused = "isPaused"
         static let fallbackWidth = "fallbackWidth"
         static let hasPromptedForAccessibility = "hasPromptedForAccessibility"
-        static let showOverflowIcons = "showOverflowIcons"
+        static let expandNativeOverflow = "expandNativeOverflow"
     }
 
     init(defaults: UserDefaults = .standard) {
@@ -59,15 +59,15 @@ final class VeilPreferences {
         set { defaults.set(newValue, forKey: Key.hasPromptedForAccessibility) }
     }
 
-    /// Whether overflowed right-side menu bar status icons are rendered inside the reclaimed veiled space.
-    /// Defaults to `true`.
-    var showOverflowIcons: Bool {
+    /// Whether MenuVeil automatically expands macOS 27's native `«` overflow chevron while veiled
+    /// so real right-side status icons expand natively into the reclaimed app-menu space. Defaults to `true`.
+    var expandNativeOverflow: Bool {
         get {
-            if defaults.object(forKey: Key.showOverflowIcons) == nil {
+            if defaults.object(forKey: Key.expandNativeOverflow) == nil {
                 return true
             }
-            return defaults.bool(forKey: Key.showOverflowIcons)
+            return defaults.bool(forKey: Key.expandNativeOverflow)
         }
-        set { defaults.set(newValue, forKey: Key.showOverflowIcons) }
+        set { defaults.set(newValue, forKey: Key.expandNativeOverflow) }
     }
 }
