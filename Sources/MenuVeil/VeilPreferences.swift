@@ -11,6 +11,7 @@ final class VeilPreferences {
         static let triggerZone = "triggerZone"
         static let isPaused = "isPaused"
         static let fallbackWidth = "fallbackWidth"
+        static let hasPromptedForAccessibility = "hasPromptedForAccessibility"
     }
 
     init(defaults: UserDefaults = .standard) {
@@ -47,8 +48,13 @@ final class VeilPreferences {
     var fallbackWidth: CGFloat {
         get {
             let value = defaults.double(forKey: Key.fallbackWidth)
-            return value > 50 ? CGFloat(value) : 460
+            return value >= 100 ? CGFloat(value) : CGFloat(FallbackWidthPreset.compact.rawValue)
         }
         set { defaults.set(Double(newValue), forKey: Key.fallbackWidth) }
+    }
+
+    var hasPromptedForAccessibility: Bool {
+        get { defaults.bool(forKey: Key.hasPromptedForAccessibility) }
+        set { defaults.set(newValue, forKey: Key.hasPromptedForAccessibility) }
     }
 }

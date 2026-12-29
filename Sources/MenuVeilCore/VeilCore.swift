@@ -35,19 +35,47 @@ public enum HoverTriggerZone: String, CaseIterable, Codable, Sendable {
     }
 }
 
+/// Width preset used when Accessibility exact menu bounds are not enabled.
+public enum FallbackWidthPreset: Double, CaseIterable, Sendable {
+    case compact = 220
+    case medium = 300
+    case wide = 420
+
+    public var displayName: String {
+        switch self {
+        case .compact: return "Compact (220 pt)"
+        case .medium: return "Medium (300 pt)"
+        case .wide: return "Wide (420 pt)"
+        }
+    }
+}
+
 /// Pure geometry helpers for computing the veil rectangle and hover hit-testing.
 /// All coordinates use AppKit screen coordinates (origin at bottom-left of primary screen, Y increases upward).
 public enum VeilGeometry {
-    /// Horizontal padding added around detected Accessibility menu frames so glyphs and focus rings are fully covered.
-    public static let horizontalPadding: CGFloat = 6
+    /// Soft horizontal fade margin added outside the covered menu items so glyphs stay 100% opaque-covered
+    /// while left/right edges blend smoothly into the menu bar.
+    public static let edgeFadePadding: CGFloat = 4
 
-    /// Default fallback start X (relative to screen minX) when Accessibility bounds are unavailable.
-    public static func fallbackStartX(for scope: CoverScope) -> CGFloat {
+    /// Width of the Apple menu region from screen minX to the start of the active app name hitbox.
+    public static let appleMenuEndX: CGFloat = 43
+
+    /// Horizontal padding inside macOS's bold active-app menu item title (left + right padding minus slight overlap).
+    public static let appNameItemPadding: CGFloat = 16
+
+    /// Computes the start X (relative to `screenFrame.minX`) when Accessibility frames are unavailable,
+    /// using the measured width of the frontmost app's name in the bold menu bar font.
+    public static func estimatedStartX(for scope: CoverScope, measuredAppNameWidth: CGFloat?) -> CGFloat {
         switch scope {
-        case .appMenusOnly:
-            return 145
         case .includeAppName:
-            return 38
+            // Starts cleanly in the gap between the Apple logo (~33pt) and the app name text (~53pt).
+            return 37
+        case .appMenusOnly:
+            if let nameWidth = measuredAppNameWidth, nameWidth > 0 {
+                // Lands squarely in the gap between the active app title and the "File" glyph.
+                return appleMenuEndX + nameWidth + appNameItemPadding
+            }
+            return 130
         }
     }
 
@@ -58,22 +86,22 @@ public enum VeilGeometry {
     ///   - visibleFrame: Screen visible frame (`NSScreen.visibleFrame`).
     ///   - detectedItemFramesAX: Menu item frames in Accessibility (top-left origin) coordinates, ordered left-to-right:
     ///     index 0 = Apple menu, index 1 = App name menu, index 2... = File, Edit, View, etc.
-    ///   - primaryScreenHeight: Height of the primary display (`NSScreen.screens.first?.frame.height`), used to convert AX Y coordinates.
     ///   - scope: Whether to cover only app menus or also the app name.
+    ///   - measuredAppNameWidth: Measured width of the active app's name in bold menu bar font (used when AX is unavailable).
     ///   - fallbackWidth: Width to cover when Accessibility frames are unavailable.
-    ///   - rightSafeMargin: Minimum distance to keep clear from the right edge of the screen.
+    ///   - statusItemMinX: Optional AppKit global X coordinate of MenuVeil's own status item so the veil never covers it.
     public static func veilRect(
         screenFrame: CGRect,
         visibleFrame: CGRect,
         detectedItemFramesAX: [CGRect]?,
-        primaryScreenHeight: CGFloat,
         scope: CoverScope,
-        fallbackWidth: CGFloat = 460,
-        rightSafeMargin: CGFloat = 340
+        measuredAppNameWidth: CGFloat? = nil,
+        fallbackWidth: CGFloat = 220,
+        statusItemMinX: CGFloat? = nil
     ) -> CGRect? {
         let menuBarHeight = max(0, screenFrame.maxY - visibleFrame.maxY)
         guard menuBarHeight >= 18 else {
-            // Menu bar is auto-hidden or in full-screen where no menu bar is currently occupying space.
+            // Menu bar is auto-hidden or in full-screen where no menu bar is occupying space.
             return nil
         }
 
@@ -81,35 +109,40 @@ public enum VeilGeometry {
         let veilHeight = max(1, menuBarHeight - 1)
         let veilY = screenFrame.maxY - veilHeight
 
+        let hardMaxX: CGFloat
+        if let statusX = statusItemMinX, statusX > screenFrame.minX, statusX <= screenFrame.maxX {
+            hardMaxX = min(screenFrame.maxX - 8, statusX - 4)
+        } else {
+            hardMaxX = screenFrame.maxX - 8
+        }
+
         if let axFrames = detectedItemFramesAX, !axFrames.isEmpty {
             let startIndex = scope == .appMenusOnly ? 2 : 1
             guard axFrames.count > startIndex else {
-                // Active app has no menus in the target scope (e.g. only Apple + App Name).
+                // Active app has no menus in the target scope.
                 return nil
             }
             let targetFrames = axFrames[startIndex...]
             let minX = targetFrames.map(\.minX).min() ?? screenFrame.minX
             let maxX = targetFrames.map(\.maxX).max() ?? minX
 
-            // Convert AX X (already same horizontal axis as global AppKit coordinates) and clamp inside screen.
-            let paddedMinX = max(screenFrame.minX + 2, minX - horizontalPadding)
-            let maxAllowedX = screenFrame.maxX - 8
-            let paddedMaxX = min(maxAllowedX, maxX + horizontalPadding)
-            let width = paddedMaxX - paddedMinX
-            guard width > 4 else { return nil }
-
-            // Ensure the detected items actually belong to this screen horizontally.
-            guard paddedMinX < screenFrame.maxX && paddedMaxX > screenFrame.minX else {
+            // Ensure the detected items belong to this screen horizontally.
+            guard minX < screenFrame.maxX && maxX > screenFrame.minX else {
                 return nil
             }
 
-            _ = primaryScreenHeight
+            let paddedMinX = max(screenFrame.minX + 2, minX - edgeFadePadding)
+            let paddedMaxX = min(screenFrame.maxX - 8, maxX + edgeFadePadding)
+            let width = paddedMaxX - paddedMinX
+            guard width > 4 else { return nil }
+
             return CGRect(x: paddedMinX, y: veilY, width: width, height: veilHeight)
         }
 
-        // Fallback when Accessibility permission is not granted.
-        let startX = screenFrame.minX + fallbackStartX(for: scope)
-        let maxEndX = max(startX, screenFrame.maxX - rightSafeMargin)
+        // Zero-permission fallback: accurately measure after the active app name and stay compact
+        // so right-side status icons remain untouched.
+        let startX = screenFrame.minX + estimatedStartX(for: scope, measuredAppNameWidth: measuredAppNameWidth)
+        let maxEndX = min(hardMaxX, screenFrame.maxX - 240)
         let endX = min(startX + fallbackWidth, maxEndX)
         let width = endX - startX
         guard width > 20 else { return nil }
@@ -133,7 +166,7 @@ public enum VeilGeometry {
             return mouseLocation.x >= screenFrame.minX && mouseLocation.x <= screenFrame.maxX
         case .leftMenuStrip:
             // Trigger from the left edge of the screen through slightly past the right edge of the veil
-            // so hovering near the app name or moving into File/Edit immediately reveals the strip.
+            // so hovering over the app name or moving into File/Edit immediately reveals the strip.
             return mouseLocation.x >= screenFrame.minX && mouseLocation.x <= veilRect.maxX + 16
         }
     }
@@ -174,15 +207,15 @@ public struct HoverVeilStateMachine: Sendable {
         leftTriggerAt = nil
     }
 
-    /// Called when the user clicks outside the menu bar or presses Escape, ending dropdown menu tracking.
+    /// Called when the user finishes interacting with a dropdown menu (click outside, mouse-up outside, or Escape).
     public mutating func endMenuTracking(now: Date) {
         guard isMenuTrackingActive else { return }
         isMenuTrackingActive = false
         leftTriggerAt = now
     }
 
-    /// Updates state based on whether the cursor is currently inside the trigger zone.
-    public mutating func update(mouseInTriggerZone: Bool, now: Date) {
+    /// Updates state based on whether the cursor is in the trigger zone and whether a native dropdown menu window is open.
+    public mutating func update(mouseInTriggerZone: Bool, hasOpenPopupMenu: Bool = false, now: Date) {
         guard !isPaused else { return }
 
         if mouseInTriggerZone {
@@ -191,8 +224,17 @@ public struct HoverVeilStateMachine: Sendable {
             return
         }
 
+        if hasOpenPopupMenu {
+            isRevealed = true
+            isMenuTrackingActive = true
+            leftTriggerAt = nil
+            return
+        }
+
         if isMenuTrackingActive {
-            // Keep menus visible while user navigates an open dropdown below the menu bar.
+            // Popup menu closed (or wasn't opened) while cursor is outside trigger zone; start hide countdown.
+            isMenuTrackingActive = false
+            leftTriggerAt = now
             return
         }
 

@@ -7,6 +7,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         let overlay = VeilOverlayController()
         let statusBar = StatusBarController(overlayController: overlay)
+        overlay.statusItemMinXProvider = { [weak statusBar] screen in
+            statusBar?.statusItemMinX(on: screen)
+        }
         overlay.onStateChanged = { [weak statusBar] in
             statusBar?.updateIcon()
         }

@@ -20,6 +20,18 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         statusItem.menu = menu
     }
 
+    /// Returns the global AppKit minX of this status item if it is visibly positioned on the right side of `screen`.
+    func statusItemMinX(on screen: NSScreen) -> CGFloat? {
+        guard let win = statusItem.button?.window,
+              win.isVisible,
+              win.screen == screen,
+              win.frame.width >= 12,
+              win.frame.minX > screen.frame.minX + 200 else {
+            return nil
+        }
+        return win.frame.minX
+    }
+
     func updateIcon() {
         guard let button = statusItem.button else { return }
         let symbolName = preferences.isPaused ? "eye" : "eye.slash"
@@ -83,6 +95,33 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         axItem.isEnabled = !axGranted
         menu.addItem(axItem)
 
+        if !axGranted {
+            let widthItem = NSMenuItem(title: "Fallback Cover Width", action: nil, keyEquivalent: "")
+            let widthMenu = NSMenu()
+            for preset in FallbackWidthPreset.allCases {
+                let pItem = NSMenuItem(title: preset.displayName, action: #selector(selectFallbackWidth(_:)), keyEquivalent: "")
+                pItem.target = self
+                pItem.representedObject = NSNumber(value: preset.rawValue)
+                pItem.state = abs(Double(preferences.fallbackWidth) - preset.rawValue) < 1 ? .on : .off
+                widthMenu.addItem(pItem)
+            }
+            widthItem.submenu = widthMenu
+            menu.addItem(widthItem)
+        }
+
+        let scGranted = MenuBarBackdropProvider.isScreenCaptureGranted
+        let scTitle = scGranted
+            ? "Live Wallpaper Color Match: Active"
+            : "Enable Live Wallpaper Color Match (Screen Recording)…"
+        let scItem = NSMenuItem(
+            title: scTitle,
+            action: scGranted ? nil : #selector(requestScreenCapture),
+            keyEquivalent: ""
+        )
+        scItem.target = self
+        scItem.isEnabled = !scGranted
+        menu.addItem(scItem)
+
         let loginItem = NSMenuItem(
             title: "Launch at Login",
             action: #selector(toggleLaunchAtLogin),
@@ -118,8 +157,18 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         overlayController.refreshConfiguration()
     }
 
+    @objc private func selectFallbackWidth(_ sender: NSMenuItem) {
+        guard let num = sender.representedObject as? NSNumber else { return }
+        preferences.fallbackWidth = CGFloat(num.doubleValue)
+        overlayController.refreshConfiguration()
+    }
+
     @objc private func requestAccessibility() {
         MenuBarBoundsProvider.promptForAccessibility()
+    }
+
+    @objc private func requestScreenCapture() {
+        MenuBarBackdropProvider.requestScreenCaptureAccess()
     }
 
     @objc private func toggleLaunchAtLogin() {

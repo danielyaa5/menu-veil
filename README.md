@@ -51,8 +51,8 @@ swift test
 
 ## Permissions
 
-- **No permissions required** to run with default hover reveal and fallback menu width.
-- **Accessibility (optional):** Click **Enable Exact Menu Bounds (Accessibility)…** from the MenuVeil menu bar icon to dynamically measure each app's exact `File … Help` width so the veil never overlaps short or long menu bars.
+- **Accessibility (recommended):** Lets MenuVeil read the exact left/right bounds of each frontmost app's menus (`File` through `Help`) so every app — from minimal 4-menu apps to 9-menu apps like Chrome — is covered accurately without ever touching your right-side status icons. MenuVeil prompts on first launch and switches to exact bounds immediately once granted (no restart needed).
+- **Screen Recording (optional):** MenuVeil automatically matches macOS Light/Dark Reduce Transparency tones and desktop wallpapers with zero permissions. If you want a 0-RGB-error live pixel match over dynamic/photo wallpapers or translucent glass, enable **Live Wallpaper Color Match** from the menu bar icon.
 
 ## License
 
