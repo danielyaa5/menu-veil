@@ -197,6 +197,28 @@ public enum VeilGeometry {
         return mouseLocation.x >= screenFrame.minX && mouseLocation.x <= layout.veilRect.maxX
     }
 
+    /// Computes a tight click-through cover rect directly over macOS 27's expanded `»` chevron
+    /// (`menu-bar-overflow-indicator-expanded`) so the chevron disappears without touching adjacent icons.
+    public static func chevronCoverRect(
+        screenFrame: CGRect,
+        visibleFrame: CGRect,
+        indicatorFrameAX: CGRect?
+    ) -> CGRect? {
+        guard let ind = indicatorFrameAX, ind.width > 0 else { return nil }
+        let menuBarHeight = max(0, screenFrame.maxY - visibleFrame.maxY)
+        guard menuBarHeight >= 18 else { return nil }
+        guard ind.midX >= screenFrame.minX && ind.midX <= screenFrame.maxX else { return nil }
+
+        let veilHeight = max(1, menuBarHeight - 1)
+        let veilY = screenFrame.maxY - veilHeight
+        let pad: CGFloat = 3
+        let minX = max(screenFrame.minX + 2, ind.minX - pad)
+        let maxX = min(screenFrame.maxX - 2, ind.maxX + pad)
+        guard maxX > minX else { return nil }
+
+        return CGRect(x: minX, y: veilY, width: maxX - minX, height: veilHeight)
+    }
+
     /// Pure classifier for macOS Mission Control / Exposé windows.
     ///
     /// Stage Manager raises small off-screen `App Icon Window` and `Gesture Blocking Overlay`

@@ -196,4 +196,17 @@ final class MenuVeilCoreTests: XCTestCase {
         sm.setPaused(false)
         XCTAssertTrue(sm.shouldShowVeil)
     }
+
+    func testChevronCoverRectCoversExpandedIndicatorTightly() {
+        let ind = CGRect(x: 353, y: 1, width: 18, height: 27)
+        let rect = VeilGeometry.chevronCoverRect(
+            screenFrame: screen,
+            visibleFrame: visible,
+            indicatorFrameAX: ind
+        )
+        XCTAssertNotNil(rect)
+        XCTAssertEqual(rect!.minX, 350, accuracy: 0.01)
+        XCTAssertEqual(rect!.maxX, 374, accuracy: 0.01)
+        XCTAssertEqual(rect!.height, 30, accuracy: 0.01)
+    }
 }

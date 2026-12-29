@@ -78,6 +78,10 @@ final class VeilOverlayController {
     private var stripViews: [CGDirectDisplayID: VeilStripView] = [:]
     private var layoutsByDisplay: [CGDirectDisplayID: VeilLayoutResult] = [:]
 
+    private var chevronPanels: [CGDirectDisplayID: NSPanel] = [:]
+    private var chevronStripViews: [CGDirectDisplayID: VeilStripView] = [:]
+    private var chevronRectsByDisplay: [CGDirectDisplayID: CGRect] = [:]
+
     private var mouseMoveMonitor: Any?
     private var mouseClickMonitor: Any?
     private var mouseUpMonitor: Any?
@@ -126,9 +130,15 @@ final class VeilOverlayController {
         for panel in panels.values {
             panel.orderOut(nil)
         }
+        for panel in chevronPanels.values {
+            panel.orderOut(nil)
+        }
         panels.removeAll()
         stripViews.removeAll()
         layoutsByDisplay.removeAll()
+        chevronPanels.removeAll()
+        chevronStripViews.removeAll()
+        chevronRectsByDisplay.removeAll()
     }
 
     func setPaused(_ paused: Bool) {
@@ -362,6 +372,27 @@ final class VeilOverlayController {
                 strip.frame = CGRect(origin: .zero, size: layout.veilRect.size)
                 applyBackdrop(to: strip, screen: screen, displayID: displayID, rect: layout.veilRect)
             }
+
+            // Seamlessly cover macOS 27's expanded `»` indicator while overflow is expanded.
+            if preferences.expandNativeOverflow,
+               let ovState = overflowState,
+               ovState.isExpanded,
+               let chevRect = VeilGeometry.chevronCoverRect(
+                screenFrame: screen.frame,
+                visibleFrame: screen.visibleFrame,
+                indicatorFrameAX: ovState.indicatorFrameAX
+               ) {
+                chevronRectsByDisplay[displayID] = chevRect
+                let chevPanel = chevronPanels[displayID] ?? makeChevronPanel(for: displayID)
+                chevPanel.setFrame(chevRect, display: true)
+                if let chevStrip = chevronStripViews[displayID] {
+                    chevStrip.frame = CGRect(origin: .zero, size: chevRect.size)
+                    applyBackdrop(to: chevStrip, screen: screen, displayID: displayID, rect: chevRect)
+                }
+            } else {
+                chevronPanels[displayID]?.orderOut(nil)
+                chevronRectsByDisplay.removeValue(forKey: displayID)
+            }
         }
 
         for (id, panel) in panels where !activeIDs.contains(id) {
@@ -370,14 +401,23 @@ final class VeilOverlayController {
             stripViews.removeValue(forKey: id)
             layoutsByDisplay.removeValue(forKey: id)
         }
+        for (id, panel) in chevronPanels where !activeIDs.contains(id) {
+            panel.orderOut(nil)
+            chevronPanels.removeValue(forKey: id)
+            chevronStripViews.removeValue(forKey: id)
+            chevronRectsByDisplay.removeValue(forKey: id)
+        }
     }
 
     private func refreshBackdrops() {
         for screen in NSScreen.screens {
-            guard let displayID = screen.displayID,
-                  let layout = layoutsByDisplay[displayID],
-                  let strip = stripViews[displayID] else { continue }
-            applyBackdrop(to: strip, screen: screen, displayID: displayID, rect: layout.veilRect)
+            guard let displayID = screen.displayID else { continue }
+            if let layout = layoutsByDisplay[displayID], let strip = stripViews[displayID] {
+                applyBackdrop(to: strip, screen: screen, displayID: displayID, rect: layout.veilRect)
+            }
+            if let chevRect = chevronRectsByDisplay[displayID], let chevStrip = chevronStripViews[displayID] {
+                applyBackdrop(to: chevStrip, screen: screen, displayID: displayID, rect: chevRect)
+            }
         }
     }
 
@@ -416,6 +456,30 @@ final class VeilOverlayController {
         panel.contentView = strip
         panels[displayID] = panel
         stripViews[displayID] = strip
+        return panel
+    }
+
+    private func makeChevronPanel(for displayID: CGDirectDisplayID) -> NSPanel {
+        let panel = NSPanel(
+            contentRect: .zero,
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
+        panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.mainMenuWindow)) + 1)
+        panel.collectionBehavior = [.canJoinAllSpaces, .transient, .ignoresCycle, .fullScreenAuxiliary]
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = false
+        // Absorb stray clicks over the hidden `»` so clicking the empty gap doesn't unexpectedly collapse overflow.
+        panel.ignoresMouseEvents = false
+        panel.hidesOnDeactivate = false
+        panel.animationBehavior = .none
+
+        let strip = VeilStripView(frame: .zero)
+        panel.contentView = strip
+        chevronPanels[displayID] = panel
+        chevronStripViews[displayID] = strip
         return panel
     }
 
@@ -558,8 +622,18 @@ final class VeilOverlayController {
 
     private func updateVisibility(animated: Bool) {
         let show = stateMachine.shouldShowVeil && !isMissionControlHiding
-        for (id, panel) in panels {
-            guard layoutsByDisplay[id] != nil else {
+        applyVisibility(show: show, animated: animated, panelMap: panels, hasRect: { layoutsByDisplay[$0] != nil })
+        applyVisibility(show: show, animated: animated, panelMap: chevronPanels, hasRect: { chevronRectsByDisplay[$0] != nil })
+    }
+
+    private func applyVisibility(
+        show: Bool,
+        animated: Bool,
+        panelMap: [CGDirectDisplayID: NSPanel],
+        hasRect: (CGDirectDisplayID) -> Bool
+    ) {
+        for (id, panel) in panelMap {
+            guard hasRect(id) else {
                 panel.orderOut(nil)
                 continue
             }

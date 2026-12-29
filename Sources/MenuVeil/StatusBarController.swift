@@ -18,6 +18,15 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         updateIcon()
         menu.delegate = self
         statusItem.menu = menu
+        statusItem.isVisible = !preferences.hideOwnStatusIcon
+    }
+
+    func revealStatusIconAndOpenMenu() {
+        if preferences.hideOwnStatusIcon {
+            preferences.hideOwnStatusIcon = false
+            statusItem.isVisible = true
+        }
+        statusItem.button?.performClick(nil)
     }
 
     /// Returns the global AppKit minX of this status item if it is visibly positioned on the right side of `screen`.
@@ -140,6 +149,15 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         loginItem.state = (SMAppService.mainApp.status == .enabled) ? .on : .off
         menu.addItem(loginItem)
 
+        let hideIconItem = NSMenuItem(
+            title: "Hide MenuVeil Icon (Reopen App for Menu)",
+            action: #selector(toggleHideOwnStatusIcon),
+            keyEquivalent: ""
+        )
+        hideIconItem.target = self
+        hideIconItem.state = preferences.hideOwnStatusIcon ? .on : .off
+        menu.addItem(hideIconItem)
+
         menu.addItem(.separator())
 
         let quitItem = NSMenuItem(title: "Quit MenuVeil", action: #selector(quitApp), keyEquivalent: "q")
@@ -195,6 +213,12 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         } catch {
             NSSound.beep()
         }
+    }
+
+    @objc private func toggleHideOwnStatusIcon() {
+        preferences.hideOwnStatusIcon.toggle()
+        statusItem.isVisible = !preferences.hideOwnStatusIcon
+        overlayController.refreshConfiguration()
     }
 
     @objc private func quitApp() {

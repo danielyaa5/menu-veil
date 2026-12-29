@@ -13,6 +13,7 @@ final class VeilPreferences {
         static let fallbackWidth = "fallbackWidth"
         static let hasPromptedForAccessibility = "hasPromptedForAccessibility"
         static let expandNativeOverflow = "expandNativeOverflow"
+        static let hideOwnStatusIcon = "hideOwnStatusIcon"
     }
 
     init(defaults: UserDefaults = .standard) {
@@ -69,5 +70,11 @@ final class VeilPreferences {
             return defaults.bool(forKey: Key.expandNativeOverflow)
         }
         set { defaults.set(newValue, forKey: Key.expandNativeOverflow) }
+    }
+
+    /// Whether MenuVeil hides its own status bar icon (reopen MenuVeil.app anytime to access settings).
+    var hideOwnStatusIcon: Bool {
+        get { defaults.bool(forKey: Key.hideOwnStatusIcon) }
+        set { defaults.set(newValue, forKey: Key.hideOwnStatusIcon) }
     }
 }
