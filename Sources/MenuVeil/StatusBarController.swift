@@ -2,11 +2,12 @@ import AppKit
 import ServiceManagement
 import MenuVeilCore
 
-/// Menu bar status item for toggling MenuVeil, choosing cover scope, and configuring Launch at Login.
+/// Menu bar status item for toggling MenuVeil, overflow icons, cover scope, and Launch at Login.
 final class StatusBarController: NSObject, NSMenuDelegate {
     private let statusItem: NSStatusItem
     private let overlayController: VeilOverlayController
     private let preferences: VeilPreferences
+    private let menu = NSMenu()
 
     init(overlayController: VeilOverlayController, preferences: VeilPreferences = .shared) {
         self.overlayController = overlayController
@@ -15,9 +16,14 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         super.init()
 
         updateIcon()
-        let menu = NSMenu()
         menu.delegate = self
         statusItem.menu = menu
+    }
+
+    /// Pops up MenuVeil's menu anchored directly to a mirrored inline status button.
+    func popUpMenu(anchoredTo view: NSView) {
+        menuNeedsUpdate(menu)
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: -4), in: view)
     }
 
     /// Returns the global AppKit minX of this status item if it is visibly positioned on the right side of `screen`.
@@ -52,6 +58,15 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         toggleItem.target = self
         menu.addItem(toggleItem)
 
+        let overflowItem = NSMenuItem(
+            title: "Show Overflow Icons in Veiled Space",
+            action: #selector(toggleOverflowIcons),
+            keyEquivalent: ""
+        )
+        overflowItem.target = self
+        overflowItem.state = preferences.showOverflowIcons ? .on : .off
+        menu.addItem(overflowItem)
+
         menu.addItem(.separator())
 
         let scopeHeader = NSMenuItem(title: "Cover Scope", action: nil, keyEquivalent: "")
@@ -84,8 +99,8 @@ final class StatusBarController: NSObject, NSMenuDelegate {
 
         let axGranted = MenuBarBoundsProvider.isAccessibilityGranted
         let axTitle = axGranted
-            ? "Exact Menu Bounds: Active"
-            : "Enable Exact Menu Bounds (Accessibility)…"
+            ? "Exact Bounds & Overflow Icons: Active"
+            : "Enable Exact Bounds & Overflow Icons (Accessibility)…"
         let axItem = NSMenuItem(
             title: axTitle,
             action: axGranted ? nil : #selector(requestAccessibility),
@@ -111,8 +126,8 @@ final class StatusBarController: NSObject, NSMenuDelegate {
 
         let scGranted = MenuBarBackdropProvider.isScreenCaptureGranted
         let scTitle = scGranted
-            ? "Live Wallpaper Color Match: Active"
-            : "Enable Live Wallpaper Color Match (Screen Recording)…"
+            ? "Live Icon & Wallpaper Capture: Active"
+            : "Enable Live Icon & Wallpaper Capture (Screen Recording)…"
         let scItem = NSMenuItem(
             title: scTitle,
             action: scGranted ? nil : #selector(requestScreenCapture),
@@ -141,6 +156,11 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     @objc private func togglePause() {
         overlayController.setPaused(!preferences.isPaused)
         updateIcon()
+    }
+
+    @objc private func toggleOverflowIcons() {
+        preferences.showOverflowIcons.toggle()
+        overlayController.refreshConfiguration()
     }
 
     @objc private func selectScope(_ sender: NSMenuItem) {

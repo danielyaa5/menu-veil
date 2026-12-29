@@ -1,0 +1,141 @@
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-labelledby="title description">
+  <title id="title">MenuVeil — Peeking Spirit</title>
+  <desc id="description">A pearl-white spirit peers over a mint glass menu bar, with both hands barely visible along its edge.</desc>
+  <defs>
+    <path id="tile" d="M512 100 H627 C731 100 783 100 839 134 C861 147 877 163 890 185 C924 241 924 293 924 397 V627 C924 731 924 783 890 839 C877 861 861 877 839 890 C783 924 731 924 627 924 H397 C293 924 241 924 185 890 C163 877 147 861 134 839 C100 783 100 731 100 627 V397 C100 293 100 241 134 185 C147 163 163 147 185 134 C241 100 293 100 397 100 Z"/>
+    <path id="spirit" d="M262 625C287 597 302 566 306 515L312 448C322 339 400 262 504 258C610 254 687 322 702 425C709 473 702 525 722 559C732 576 747 588 754 602C764 624 747 648 721 653L311 670C282 670 253 654 262 625Z"/>
+    <path id="ledge" d="M243 607H781C807 607 827 626 827 651V688C827 714 807 732 781 732H243C217 732 197 714 197 688V651C197 626 217 607 243 607Z"/>
+    <path id="hand" d="M631 597C649 581 680 579 699 590C715 600 722 618 718 638C713 659 692 668 670 666C646 664 632 650 628 631C624 618 625 605 631 597Z"/>
+
+    <clipPath id="tile-clip"><use xlink:href="#tile"/></clipPath>
+    <clipPath id="spirit-clip"><use xlink:href="#spirit"/></clipPath>
+    <filter id="blur-17" filterUnits="userSpaceOnUse" x="-100" y="-100" width="1224" height="1224" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="17"/></filter>
+    <filter id="blur-5" filterUnits="userSpaceOnUse" x="-100" y="-100" width="1224" height="1224" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="5"/></filter>
+    <filter id="soft-26" filterUnits="userSpaceOnUse" x="-100" y="-100" width="1224" height="1224" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="26"/></filter>
+    <filter id="soft-14" filterUnits="userSpaceOnUse" x="-100" y="-100" width="1224" height="1224" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="14"/></filter>
+    <filter id="soft-6" filterUnits="userSpaceOnUse" x="-100" y="-100" width="1224" height="1224" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="6"/></filter>
+    <filter id="soft-3" filterUnits="userSpaceOnUse" x="-100" y="-100" width="1224" height="1224" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="3"/></filter>
+
+    <linearGradient id="enamel" x1=".16" y1="0" x2=".79" y2="1">
+      <stop stop-color="#29ca9d"/>
+      <stop offset=".39" stop-color="#118f75"/>
+      <stop offset="1" stop-color="#032938"/>
+    </linearGradient>
+    <radialGradient id="overhead-light" cx=".32" cy=".10" r=".80" gradientTransform="matrix(1 0 0 .87 0 .01)">
+      <stop stop-color="#b2ffb7" stop-opacity=".75"/>
+      <stop offset=".43" stop-color="#7adf9c" stop-opacity=".24"/>
+      <stop offset="1" stop-color="#75dcab" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="tile-rim" x1=".1" y1="0" x2=".75" y2="1">
+      <stop stop-color="#d7f8cb" stop-opacity=".84"/>
+      <stop offset=".38" stop-color="#b0f6ca" stop-opacity=".22"/>
+      <stop offset=".79" stop-color="#023641" stop-opacity=".4"/>
+      <stop offset="1" stop-color="#a2f3dd" stop-opacity=".23"/>
+    </linearGradient>
+
+    <radialGradient id="porcelain" cx=".41" cy=".19" r=".88" gradientTransform="matrix(.9 .28 -.24 .77 .09 -.09)">
+      <stop stop-color="#fffff8"/>
+      <stop offset=".46" stop-color="#f7fcf2"/>
+      <stop offset=".72" stop-color="#ccece1"/>
+      <stop offset="1" stop-color="#74baab"/>
+    </radialGradient>
+    <linearGradient id="fold" x1=".29" y1=".12" x2=".77" y2=".91">
+      <stop stop-color="#37917f" stop-opacity="0"/>
+      <stop offset=".72" stop-color="#37917f" stop-opacity=".20"/>
+      <stop offset="1" stop-color="#2a736c" stop-opacity=".49"/>
+    </linearGradient>
+    <linearGradient id="spirit-rim" x1=".17" y1=".06" x2=".83" y2=".88">
+      <stop stop-color="#fffdf0"/>
+      <stop offset=".51" stop-color="#e4fff2" stop-opacity=".75"/>
+      <stop offset="1" stop-color="#2c8e7e" stop-opacity=".38"/>
+    </linearGradient>
+    <linearGradient id="eye" x1=".2" y1=".08" x2=".72" y2=".98">
+      <stop stop-color="#0a302e"/>
+      <stop offset="1" stop-color="#1c5854"/>
+    </linearGradient>
+    <linearGradient id="eye-light" x1=".5" y1="0" x2=".5" y2="1">
+      <stop stop-color="#c2f2dc" stop-opacity=".72"/>
+      <stop offset="1" stop-color="#85c9b1" stop-opacity=".08"/>
+    </linearGradient>
+
+    <linearGradient id="glass" x1=".41" y1="0" x2=".58" y2="1">
+      <stop stop-color="#c9f7e1"/>
+      <stop offset=".25" stop-color="#95e8ce"/>
+      <stop offset=".83" stop-color="#4cb1a9"/>
+      <stop offset="1" stop-color="#239083"/>
+    </linearGradient>
+    <linearGradient id="glass-top" x1=".2" y1="0" x2=".68" y2="1">
+      <stop stop-color="#ebfff3"/>
+      <stop offset=".50" stop-color="#cbf5de"/>
+      <stop offset="1" stop-color="#abebd6"/>
+    </linearGradient>
+    <linearGradient id="glass-rim" x1=".34" y1="0" x2=".61" y2="1">
+      <stop stop-color="#e6fff2"/>
+      <stop offset=".34" stop-color="#d6ffeb" stop-opacity=".49"/>
+      <stop offset=".81" stop-color="#164d51" stop-opacity=".5"/>
+      <stop offset="1" stop-color="#9ef0da" stop-opacity=".50"/>
+    </linearGradient>
+    <linearGradient id="hand-tone" x1=".36" y1=".23" x2=".7" y2="1">
+      <stop stop-color="#effbf2"/>
+      <stop offset=".45" stop-color="#e5f7ea"/>
+      <stop offset="1" stop-color="#a8d9c5"/>
+    </linearGradient>
+    <linearGradient id="hand-rim" x1="0" y1=".18" x2="1" y2=".91">
+      <stop stop-color="#fbfff4" stop-opacity=".31"/>
+      <stop offset=".46" stop-color="#fbfff4" stop-opacity="0"/>
+      <stop offset="1" stop-color="#548f75" stop-opacity=".65"/>
+    </linearGradient>
+    <radialGradient id="underlight" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(527 848) scale(485 246)">
+      <stop offset="0%" stop-color="#46fbcc" stop-opacity=".18"/>
+      <stop offset="64%" stop-color="#1fe2bb" stop-opacity=".09"/>
+      <stop offset="100%" stop-color="#0be6ba" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="bounce" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(863 478) rotate(19) scale(255 347)">
+      <stop offset="0%" stop-color="#78ecca" stop-opacity=".17"/>
+      <stop offset="100%" stop-color="#42deb7" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <g id="cast-shadow" fill="#080b16">
+    <use xlink:href="#tile" transform="translate(0 13)" filter="url(#blur-17)" opacity=".23"/>
+    <use xlink:href="#tile" transform="translate(0 5)" filter="url(#blur-5)" opacity=".12"/>
+  </g>
+  <g id="jade" clip-path="url(#tile-clip)">
+    <use xlink:href="#tile" fill="url(#enamel)"/>
+    <use xlink:href="#tile" fill="url(#overhead-light)"/>
+    <use xlink:href="#tile" fill="url(#underlight)"/>
+    <use xlink:href="#tile" fill="url(#bounce)"/>
+    <use xlink:href="#tile" fill="none" stroke="url(#tile-rim)" stroke-width="7"/>
+  </g>
+
+  <g aria-label="Porcelain spirit">
+    <use xlink:href="#spirit" transform="translate(6 23)" fill="#064e4e" opacity=".44" filter="url(#soft-26)"/>
+    <use xlink:href="#spirit" fill="url(#porcelain)" stroke="url(#spirit-rim)" stroke-width="2.6"/>
+    <g clip-path="url(#spirit-clip)">
+      <path d="M267 625C300 588 312 533 318 484C332 541 332 585 389 612C431 632 491 623 535 612C589 599 677 580 728 543L773 670H246Z" fill="url(#fold)" filter="url(#soft-14)"/>
+      <path d="M321 433C336 340 404 275 492 266" fill="none" stroke="#fff" stroke-opacity=".57" stroke-width="4" stroke-linecap="round" filter="url(#soft-3)"/>
+    </g>
+    <g transform="translate(-24 23)">
+      <path d="M454 407C470 408 480 425 479 447C478 468 468 485 451 484C432 483 424 467 425 446C426 423 437 407 454 407Z" fill="#618e77" opacity=".58" transform="translate(0 3)" filter="url(#soft-3)"/>
+      <path d="M570 402C589 403 599 419 598 440C598 463 587 478 569 478C552 478 541 462 541 441C541 419 552 402 570 402Z" fill="#618e77" opacity=".58" transform="translate(0 3)" filter="url(#soft-3)"/>
+      <path d="M454 407C470 408 480 425 479 447C478 468 468 485 451 484C432 483 424 467 425 446C426 423 437 407 454 407Z" fill="url(#eye)"/>
+      <path d="M570 402C589 403 599 419 598 440C598 463 587 478 569 478C552 478 541 462 541 441C541 419 552 402 570 402Z" fill="url(#eye)"/>
+      <path d="M435 439C436 430 440 421 445 418M550 433C551 424 556 416 561 413" stroke="url(#eye-light)" stroke-width="5" stroke-linecap="round" fill="none"/>
+    </g>
+  </g>
+
+  <g aria-label="Raised frosted glass menu bar">
+    <use xlink:href="#ledge" transform="translate(0 23)" fill="#032e3c" opacity=".39" filter="url(#soft-26)"/>
+    <use xlink:href="#ledge" transform="translate(0 11)" fill="#073a42" opacity=".47" filter="url(#soft-6)"/>
+    <use xlink:href="#ledge" fill="url(#glass)" stroke="url(#glass-rim)" stroke-width="2.7"/>
+    <path d="M243 608H781C801 608 815 618 823 635C813 629 797 627 780 627H244C227 627 211 629 201 635C209 618 223 608 243 608Z" fill="url(#glass-top)"/>
+    <path d="M216 705C224 718 235 722 252 722H772C789 722 800 718 808 705" fill="none" stroke="#dcfcef" stroke-opacity=".64" stroke-width="2" stroke-linecap="round"/>
+    <!-- The nearer hand rests a little lower. -->
+    <g transform="translate(1023 5) scale(-1 1) rotate(7 670 620)">
+    <path d="M635 622C651 605 692 605 709 622C720 634 719 654 706 664C693 675 658 677 644 668C627 656 625 633 635 622Z" fill="#367765" opacity=".43" filter="url(#soft-6)"/>
+    <use xlink:href="#hand" fill="url(#hand-tone)" stroke="url(#hand-rim)" stroke-width="2"/>
+    </g>
+    <path d="M635 622C651 605 692 605 709 622C720 634 719 654 706 664C693 675 658 677 644 668C627 656 625 633 635 622Z" fill="#367765" opacity=".43" filter="url(#soft-6)"/>
+    <use xlink:href="#hand" fill="url(#hand-tone)" stroke="url(#hand-rim)" stroke-width="2"/>
+  </g>
+</svg>

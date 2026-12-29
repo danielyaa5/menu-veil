@@ -12,6 +12,7 @@ final class VeilPreferences {
         static let isPaused = "isPaused"
         static let fallbackWidth = "fallbackWidth"
         static let hasPromptedForAccessibility = "hasPromptedForAccessibility"
+        static let showOverflowIcons = "showOverflowIcons"
     }
 
     init(defaults: UserDefaults = .standard) {
@@ -56,5 +57,17 @@ final class VeilPreferences {
     var hasPromptedForAccessibility: Bool {
         get { defaults.bool(forKey: Key.hasPromptedForAccessibility) }
         set { defaults.set(newValue, forKey: Key.hasPromptedForAccessibility) }
+    }
+
+    /// Whether overflowed right-side menu bar status icons are rendered inside the reclaimed veiled space.
+    /// Defaults to `true`.
+    var showOverflowIcons: Bool {
+        get {
+            if defaults.object(forKey: Key.showOverflowIcons) == nil {
+                return true
+            }
+            return defaults.bool(forKey: Key.showOverflowIcons)
+        }
+        set { defaults.set(newValue, forKey: Key.showOverflowIcons) }
     }
 }

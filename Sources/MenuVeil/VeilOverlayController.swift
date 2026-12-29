@@ -2,28 +2,50 @@ import AppKit
 import QuartzCore
 import MenuVeilCore
 
-/// Renders a menu-bar-matched cover strip with soft horizontal edge fades so hidden app menus disappear cleanly.
-final class VeilStripView: NSView {
-    private let backdropLayer = CALayer()
-    private let fadeMask = CAGradientLayer()
+/// Clickable button rendered inside the veiled menu bar space for a single overflowed status bar item.
+final class MirroredStatusIconButton: NSView {
+    let item: OverflowStatusItem
+    private let usesCapturedSlice: Bool
+    private let imageView = NSImageView()
+    private let highlightLayer = CALayer()
+    private var trackingArea: NSTrackingArea?
+    private let onActivate: (OverflowStatusItem, NSView) -> Void
 
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
+    init(
+        frame: NSRect,
+        item: OverflowStatusItem,
+        cachedImage: NSImage?,
+        onActivate: @escaping (OverflowStatusItem, NSView) -> Void
+    ) {
+        self.item = item
+        self.usesCapturedSlice = cachedImage != nil
+        self.onActivate = onActivate
+        super.init(frame: frame)
+
         wantsLayer = true
-        layer?.masksToBounds = true
+        toolTip = item.appName
 
-        backdropLayer.contentsGravity = .resize
-        layer?.addSublayer(backdropLayer)
+        highlightLayer.cornerRadius = 4
+        highlightLayer.backgroundColor = NSColor.clear.cgColor
+        layer?.addSublayer(highlightLayer)
 
-        fadeMask.startPoint = CGPoint(x: 0, y: 0.5)
-        fadeMask.endPoint = CGPoint(x: 1, y: 0.5)
-        fadeMask.colors = [
-            NSColor.clear.cgColor,
-            NSColor.black.cgColor,
-            NSColor.black.cgColor,
-            NSColor.clear.cgColor
-        ]
-        layer?.mask = fadeMask
+        imageView.imageAlignment = .alignCenter
+        if let cachedImage {
+            imageView.imageScaling = .scaleNone
+            imageView.image = cachedImage
+        } else if item.isSelf {
+            imageView.imageScaling = .scaleProportionallyDown
+            let sym = NSImage(systemSymbolName: "eye.slash", accessibilityDescription: "MenuVeil")
+            sym?.isTemplate = true
+            imageView.image = sym
+            imageView.contentTintColor = .labelColor
+        } else if let appIcon = item.fallbackAppIcon {
+            imageView.imageScaling = .scaleProportionallyDown
+            let sized = appIcon.copy() as? NSImage ?? appIcon
+            sized.size = NSSize(width: 17, height: 17)
+            imageView.image = sized
+        }
+        addSubview(imageView)
     }
 
     @available(*, unavailable)
@@ -33,13 +55,90 @@ final class VeilStripView: NSView {
 
     override func layout() {
         super.layout()
+        highlightLayer.frame = bounds.insetBy(dx: 1, dy: 0)
+        imageView.frame = usesCapturedSlice ? bounds : bounds.insetBy(dx: 2, dy: 2)
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let existing = trackingArea {
+            removeTrackingArea(existing)
+        }
+        let area = NSTrackingArea(
+            rect: bounds,
+            options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+            owner: self,
+            userInfo: nil
+        )
+        addTrackingArea(area)
+        trackingArea = area
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        highlightLayer.backgroundColor = NSColor.labelColor.withAlphaComponent(0.11).cgColor
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        highlightLayer.backgroundColor = NSColor.clear.cgColor
+    }
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        true
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        highlightLayer.backgroundColor = NSColor.labelColor.withAlphaComponent(0.18).cgColor
+        onActivate(item, self)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+            self?.highlightLayer.backgroundColor = NSColor.clear.cgColor
+        }
+    }
+}
+
+/// Renders a menu-bar-matched cover strip with soft horizontal edge fades and optional right-aligned
+/// clickable mirrored overflow status icons.
+final class VeilStripView: NSView {
+    private let backdropContainer = NSView()
+    private let backdropLayer = CALayer()
+    private let fadeMask = CAGradientLayer()
+    private var iconButtons: [MirroredStatusIconButton] = []
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+
+        backdropContainer.wantsLayer = true
+        backdropContainer.layer?.masksToBounds = true
+        backdropLayer.contentsGravity = .resize
+        backdropContainer.layer?.addSublayer(backdropLayer)
+
+        fadeMask.startPoint = CGPoint(x: 0, y: 0.5)
+        fadeMask.endPoint = CGPoint(x: 1, y: 0.5)
+        fadeMask.colors = [
+            NSColor.clear.cgColor,
+            NSColor.black.cgColor,
+            NSColor.black.cgColor,
+            NSColor.clear.cgColor
+        ]
+        backdropContainer.layer?.mask = fadeMask
+        addSubview(backdropContainer)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func layout() {
+        super.layout()
+        backdropContainer.frame = bounds
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         backdropLayer.frame = bounds
         fadeMask.frame = bounds
         let width = max(bounds.width, 1)
-        // Soft 5pt fade strictly inside the outer padding margin so menu glyphs remain 100% opaque-covered.
-        let fadeFraction = min(0.08, 5.0 / width)
+        // Subtle 3pt fade strictly inside the 8pt outer padding so glyphs remain 100% opaque-covered.
+        let fadeFraction = min(0.04, 3.0 / width)
         fadeMask.locations = [
             0.0,
             NSNumber(value: Double(fadeFraction)),
@@ -62,18 +161,44 @@ final class VeilStripView: NSView {
         }
         CATransaction.commit()
     }
+
+    func updateInlineIcons(
+        placed: [InlineIconLayoutResult.PlacedSlot],
+        itemsByID: [String: OverflowStatusItem],
+        imageProvider: (String) -> NSImage?,
+        onActivate: @escaping (OverflowStatusItem, NSView) -> Void
+    ) {
+        for btn in iconButtons {
+            btn.removeFromSuperview()
+        }
+        iconButtons.removeAll()
+
+        for slot in placed {
+            guard let item = itemsByID[slot.id] else { continue }
+            let btn = MirroredStatusIconButton(
+                frame: slot.localFrame,
+                item: item,
+                cachedImage: imageProvider(item.id),
+                onActivate: onActivate
+            )
+            addSubview(btn)
+            iconButtons.append(btn)
+        }
+    }
 }
 
-/// Manages one veil overlay panel per screen and coordinates hover reveal + dropdown menu tracking.
+/// Manages one veil overlay panel per screen, live mirrored overflow icons, hover reveal, and Mission Control hiding.
 final class VeilOverlayController {
     private let preferences: VeilPreferences
     private let boundsProvider: MenuBarBoundsProvider
     private let backdropProvider: MenuBarBackdropProvider
+    private let overflowProvider: OverflowStatusItemProvider
     private var stateMachine = HoverVeilStateMachine(hideDelay: 0.22)
 
     private var panels: [CGDirectDisplayID: NSPanel] = [:]
     private var stripViews: [CGDirectDisplayID: VeilStripView] = [:]
     private var veilRects: [CGDirectDisplayID: CGRect] = [:]
+    private var inlineIconsMinXByDisplay: [CGDirectDisplayID: CGFloat] = [:]
 
     private var mouseMoveMonitor: Any?
     private var mouseClickMonitor: Any?
@@ -84,20 +209,24 @@ final class VeilOverlayController {
     private var distributedObservers: [NSObjectProtocol] = []
 
     private var lastKnownAXTrusted: Bool = MenuBarBoundsProvider.isAccessibilityGranted
-    private var axCheckCounter: Int = 0
+    private var pollTickCounter: Int = 0
 
-    /// Provides the global AppKit minX of MenuVeil's own status item so the veil never overlaps it.
+    /// Provides the global AppKit minX of MenuVeil's own status item so fallback bounds never overlap it.
     var statusItemMinXProvider: ((NSScreen) -> CGFloat?)?
+    /// Invoked when the user clicks MenuVeil's own mirrored status icon inside the veil strip.
+    var onOpenOwnMenuAtView: ((NSView) -> Void)?
     var onStateChanged: (() -> Void)?
 
     init(
         preferences: VeilPreferences = .shared,
         boundsProvider: MenuBarBoundsProvider = MenuBarBoundsProvider(),
-        backdropProvider: MenuBarBackdropProvider = MenuBarBackdropProvider()
+        backdropProvider: MenuBarBackdropProvider = MenuBarBackdropProvider(),
+        overflowProvider: OverflowStatusItemProvider = OverflowStatusItemProvider()
     ) {
         self.preferences = preferences
         self.boundsProvider = boundsProvider
         self.backdropProvider = backdropProvider
+        self.overflowProvider = overflowProvider
         stateMachine.setPaused(preferences.isPaused)
     }
 
@@ -122,6 +251,7 @@ final class VeilOverlayController {
         panels.removeAll()
         stripViews.removeAll()
         veilRects.removeAll()
+        inlineIconsMinXByDisplay.removeAll()
     }
 
     func setPaused(_ paused: Bool) {
@@ -157,7 +287,6 @@ final class VeilOverlayController {
             }
         }
 
-        // Add timer to `.common` RunLoop mode so hover updates keep firing even during tracking or scrolling.
         let timer = Timer(timeInterval: 0.05, repeats: true) { [weak self] _ in
             self?.handlePollTick()
         }
@@ -185,8 +314,12 @@ final class VeilOverlayController {
             object: nil,
             queue: .main
         ) { [weak self] _ in
-            // Slight delay so the newly activated app finishes populating its menu bar.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                self?.rebuildOverlays()
+                self?.updateVisibility(animated: false)
+            }
+            // Second settle pass because MenuBarAgent updates overflow chevron slightly after app switch.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
                 self?.rebuildOverlays()
                 self?.updateVisibility(animated: false)
             }
@@ -196,8 +329,10 @@ final class VeilOverlayController {
             object: nil,
             queue: .main
         ) { [weak self] _ in
-            self?.rebuildOverlays()
-            self?.updateVisibility(animated: false)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                self?.rebuildOverlays()
+                self?.updateVisibility(animated: false)
+            }
         }
         let accessibilityDisplayChanged = wsCenter.addObserver(
             forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification,
@@ -230,8 +365,13 @@ final class VeilOverlayController {
             object: nil,
             queue: .main
         ) { [weak self] _ in
-            self?.stateMachine.registerMenuBarClick()
-            self?.updateVisibility(animated: true)
+            guard let self else { return }
+            // Only reveal app menus when the click was in the left reveal zone or keyboard-initiated (not clicking our mirrored icons).
+            let loc = NSEvent.mouseLocation
+            if self.isMouseInAnyTriggerZone(loc) {
+                self.stateMachine.registerMenuBarClick()
+                self.updateVisibility(animated: true)
+            }
         }
         let menuTrackingEnded = DistributedNotificationCenter.default().addObserver(
             forName: Notification.Name("com.apple.HIToolbox.endMenuTrackingNotification"),
@@ -259,7 +399,6 @@ final class VeilOverlayController {
 
     private func measuredFrontmostAppNameWidth() -> CGFloat? {
         guard let app = NSWorkspace.shared.frontmostApplication else { return nil }
-        // macOS renders CFBundleName (e.g. "Chrome") in the menu bar rather than localizedName ("Google Chrome").
         let bundleName = app.bundleURL
             .flatMap { Bundle(url: $0)?.object(forInfoDictionaryKey: "CFBundleName") as? String }
         let name = (bundleName?.isEmpty == false ? bundleName : nil) ?? app.localizedName
@@ -282,36 +421,115 @@ final class VeilOverlayController {
             guard let displayID = screen.displayID else { continue }
             activeIDs.insert(displayID)
 
+            let overflowSnapshot = preferences.showOverflowIcons ? overflowProvider.snapshot(for: displayID) : nil
+
+            // Populate crisp Retina icon cache from visible items whenever Screen Recording is granted.
+            if let snap = overflowSnapshot, !snap.visibleItems.isEmpty {
+                overflowProvider.refreshVisibleIconCacheIfPermitted(
+                    for: screen,
+                    displayID: displayID,
+                    visibleItems: snap.visibleItems
+                ) { [weak self] in
+                    // Refresh displayed inline icons once new Retina crops land.
+                    self?.rebuildInlineIconsOnly(for: screen, displayID: displayID)
+                }
+            }
+
             let statusMinX = statusItemMinXProvider?(screen)
-            guard let rect = VeilGeometry.veilRect(
+            let ovItems = overflowSnapshot?.overflowItems ?? []
+
+            // First compute base rect to see if all overflow items fit cleanly (so we know whether to cover `«`).
+            guard let baseRect = VeilGeometry.veilRect(
                 screenFrame: screen.frame,
                 visibleFrame: screen.visibleFrame,
                 detectedItemFramesAX: axFrames,
                 scope: preferences.coverScope,
                 measuredAppNameWidth: appNameWidth,
                 fallbackWidth: preferences.fallbackWidth,
-                statusItemMinX: statusMinX
+                statusItemMinX: statusMinX,
+                overflowIndicatorFrameAX: overflowSnapshot?.overflowIndicatorFrameAX,
+                coverOverflowIndicator: false
             ) else {
                 panels[displayID]?.orderOut(nil)
                 veilRects.removeValue(forKey: displayID)
+                inlineIconsMinXByDisplay.removeValue(forKey: displayID)
                 continue
             }
 
-            veilRects[displayID] = rect
+            let specs = ovItems.map { InlineIconSlotSpec(id: $0.id, width: $0.width) }
+            let probeLayout = VeilGeometry.layoutInlineIcons(items: specs, in: baseRect)
+            let shouldCoverChevron = !ovItems.isEmpty && probeLayout.overflowCount == 0
+
+            let finalRect = VeilGeometry.veilRect(
+                screenFrame: screen.frame,
+                visibleFrame: screen.visibleFrame,
+                detectedItemFramesAX: axFrames,
+                scope: preferences.coverScope,
+                measuredAppNameWidth: appNameWidth,
+                fallbackWidth: preferences.fallbackWidth,
+                statusItemMinX: statusMinX,
+                overflowIndicatorFrameAX: overflowSnapshot?.overflowIndicatorFrameAX,
+                coverOverflowIndicator: shouldCoverChevron
+            ) ?? baseRect
+
+            let finalLayout = VeilGeometry.layoutInlineIcons(items: specs, in: finalRect)
+
+            veilRects[displayID] = finalRect
+            if let minX = finalLayout.globalOccupiedMinX {
+                inlineIconsMinXByDisplay[displayID] = minX
+            } else {
+                inlineIconsMinXByDisplay.removeValue(forKey: displayID)
+            }
+
             let panel = panels[displayID] ?? makePanel(for: displayID)
-            panel.setFrame(rect, display: true)
+            panel.setFrame(finalRect, display: true)
+            // Enable mouse interaction on the panel when clickable inline icons are shown and veiled.
+            panel.ignoresMouseEvents = finalLayout.placed.isEmpty || !stateMachine.shouldShowVeil
+
             if let strip = stripViews[displayID] {
-                strip.frame = CGRect(origin: .zero, size: rect.size)
-                applyBackdrop(to: strip, screen: screen, displayID: displayID, rect: rect)
+                strip.frame = CGRect(origin: .zero, size: finalRect.size)
+                applyBackdrop(to: strip, screen: screen, displayID: displayID, rect: finalRect)
+                let itemsByID = Dictionary(uniqueKeysWithValues: ovItems.map { ($0.id, $0) })
+                strip.updateInlineIcons(
+                    placed: finalLayout.placed,
+                    itemsByID: itemsByID,
+                    imageProvider: { [weak self] id in self?.overflowProvider.cachedImage(for: id) },
+                    onActivate: { [weak self] item, view in self?.handleMirroredIconClick(item, from: view) }
+                )
             }
         }
 
-        // Clean up panels for disconnected displays.
         for (id, panel) in panels where !activeIDs.contains(id) {
             panel.orderOut(nil)
             panels.removeValue(forKey: id)
             stripViews.removeValue(forKey: id)
             veilRects.removeValue(forKey: id)
+            inlineIconsMinXByDisplay.removeValue(forKey: id)
+        }
+    }
+
+    private func rebuildInlineIconsOnly(for screen: NSScreen, displayID: CGDirectDisplayID) {
+        guard preferences.showOverflowIcons,
+              let rect = veilRects[displayID],
+              let strip = stripViews[displayID],
+              let snap = overflowProvider.snapshot(for: displayID) else { return }
+
+        let specs = snap.overflowItems.map { InlineIconSlotSpec(id: $0.id, width: $0.width) }
+        let layout = VeilGeometry.layoutInlineIcons(items: specs, in: rect)
+        let itemsByID = Dictionary(uniqueKeysWithValues: snap.overflowItems.map { ($0.id, $0) })
+        strip.updateInlineIcons(
+            placed: layout.placed,
+            itemsByID: itemsByID,
+            imageProvider: { [weak self] id in self?.overflowProvider.cachedImage(for: id) },
+            onActivate: { [weak self] item, view in self?.handleMirroredIconClick(item, from: view) }
+        )
+    }
+
+    private func handleMirroredIconClick(_ item: OverflowStatusItem, from view: NSView) {
+        if item.isSelf {
+            onOpenOwnMenuAtView?(view)
+        } else {
+            overflowProvider.triggerItem(item)
         }
     }
 
@@ -329,7 +547,6 @@ final class VeilOverlayController {
         let immediate = backdropProvider.immediateBackdrop(for: screen, veilRect: rect, appearance: appearance)
         strip.applyBackdrop(immediate)
 
-        // Upgrade to exact live pixel sampling when Screen Recording is already granted.
         if MenuBarBackdropProvider.isScreenCaptureGranted {
             backdropProvider.sampleLiveMenuBarStripIfPermitted(for: screen, displayID: displayID, veilRect: rect) { [weak strip] image in
                 if let image {
@@ -346,8 +563,7 @@ final class VeilOverlayController {
             backing: .buffered,
             defer: false
         )
-        // Sit right above the menu bar so the cover hides app menu text while remaining click-through.
-        // Use `.transient` (not `.stationary`) so macOS automatically hides the veil during Mission Control / Exposé.
+        // Sit right above the menu bar; `.transient` ensures macOS automatically hides it during Mission Control.
         panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.mainMenuWindow)) + 1)
         panel.collectionBehavior = [.canJoinAllSpaces, .transient, .ignoresCycle, .fullScreenAuxiliary]
         panel.isOpaque = false
@@ -365,10 +581,9 @@ final class VeilOverlayController {
     }
 
     private func handlePollTick() {
-        // Detect if user granted Accessibility in System Settings while running; snap to exact bounds immediately.
-        axCheckCounter += 1
-        if axCheckCounter >= 10 { // ~every 0.5s
-            axCheckCounter = 0
+        pollTickCounter += 1
+        // Every 0.5s: detect Accessibility permission toggle immediately.
+        if pollTickCounter % 10 == 0 {
             let nowTrusted = MenuBarBoundsProvider.isAccessibilityGranted
             if nowTrusted != lastKnownAXTrusted {
                 lastKnownAXTrusted = nowTrusted
@@ -376,6 +591,10 @@ final class VeilOverlayController {
                 updateVisibility(animated: false)
                 onStateChanged?()
             }
+        }
+        // Every 2.5s while veiled: refresh overflow icon list in case a background app added/removed a status item.
+        if pollTickCounter % 50 == 0 && stateMachine.shouldShowVeil && preferences.showOverflowIcons {
+            rebuildOverlays()
         }
         handleMouseUpdate()
     }
@@ -393,17 +612,12 @@ final class VeilOverlayController {
         )
         if wasShown != stateMachine.shouldShowVeil {
             if stateMachine.shouldShowVeil {
-                // Re-measure active app menus right before re-veiling in case menus changed while revealed.
                 rebuildOverlays()
             }
             updateVisibility(animated: !missionControlActive)
         }
     }
 
-    /// Detects when Mission Control / Exposé is open so the veil never leaves a floating patch over Spaces.
-    /// Works with zero permissions: macOS's `WindowManager` raises `Spaces Bar` (layer 14),
-    /// `App Icon Window` (layer 17), and `ExposeShieldWindow` (layer 19) strictly while Mission Control is open,
-    /// whereas normal desktop `WindowManager` windows stay at layer <= 0.
     private func isMissionControlActive() -> Bool {
         guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] else {
             return false
@@ -443,7 +657,6 @@ final class VeilOverlayController {
         }
     }
 
-    /// Checks whether macOS currently has a native menu bar dropdown open (`popUpMenuWindow` layer 101).
     private func hasOpenMenuPopupWindow() -> Bool {
         let popUpLayer = Int(CGWindowLevelForKey(.popUpMenuWindow))
         guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] else {
@@ -466,7 +679,9 @@ final class VeilOverlayController {
                 mouseLocation: loc,
                 screenFrame: screen.frame,
                 veilRect: rect,
-                triggerZone: preferences.triggerZone
+                triggerZone: preferences.triggerZone,
+                isCurrentlyRevealed: stateMachine.isRevealed,
+                inlineIconsMinX: inlineIconsMinXByDisplay[id]
             ) {
                 return true
             }
@@ -481,7 +696,9 @@ final class VeilOverlayController {
                 panel.orderOut(nil)
                 continue
             }
+            let hasIcons = inlineIconsMinXByDisplay[id] != nil
             if show {
+                panel.ignoresMouseEvents = !hasIcons
                 if !panel.isVisible {
                     panel.alphaValue = animated ? 0 : 1
                     panel.orderFrontRegardless()
@@ -496,6 +713,7 @@ final class VeilOverlayController {
                     panel.alphaValue = 1
                 }
             } else {
+                panel.ignoresMouseEvents = true
                 if animated {
                     NSAnimationContext.runAnimationGroup({ ctx in
                         ctx.duration = 0.08

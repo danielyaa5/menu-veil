@@ -10,6 +10,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         overlay.statusItemMinXProvider = { [weak statusBar] screen in
             statusBar?.statusItemMinX(on: screen)
         }
+        overlay.onOpenOwnMenuAtView = { [weak statusBar] view in
+            statusBar?.popUpMenu(anchoredTo: view)
+        }
         overlay.onStateChanged = { [weak statusBar] in
             statusBar?.updateIcon()
         }
@@ -20,6 +23,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         overlayController?.stop()
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !MenuBarBoundsProvider.isAccessibilityGranted {
+            MenuBarBoundsProvider.promptForAccessibility()
+        }
+        return false
     }
 }
 

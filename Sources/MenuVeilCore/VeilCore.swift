@@ -20,7 +20,7 @@ public enum CoverScope: String, CaseIterable, Codable, Sendable {
 
 /// Which region of the menu bar reveals the veiled menus when hovered.
 public enum HoverTriggerZone: String, CaseIterable, Codable, Sendable {
-    /// Only hovering over the left-side menu strip reveals the menus.
+    /// Only hovering over the left-side menu strip (or app name when inline icons occupy the space) reveals the menus.
     case leftMenuStrip
     /// Hovering anywhere along the top menu bar reveals the menus.
     case entireMenuBar
@@ -37,42 +37,68 @@ public enum HoverTriggerZone: String, CaseIterable, Codable, Sendable {
 
 /// Width preset used when Accessibility exact menu bounds are not enabled.
 public enum FallbackWidthPreset: Double, CaseIterable, Sendable {
-    case compact = 220
-    case medium = 300
-    case wide = 420
+    case compact = 240
+    case medium = 320
+    case wide = 440
 
     public var displayName: String {
         switch self {
-        case .compact: return "Compact (220 pt)"
-        case .medium: return "Medium (300 pt)"
-        case .wide: return "Wide (420 pt)"
+        case .compact: return "Compact (240 pt)"
+        case .medium: return "Medium (320 pt)"
+        case .wide: return "Wide (440 pt)"
         }
     }
 }
 
-/// Pure geometry helpers for computing the veil rectangle and hover hit-testing.
-/// All coordinates use AppKit screen coordinates (origin at bottom-left of primary screen, Y increases upward).
+/// Lightweight layout specification for one overflow status icon rendered inside the veiled menu bar strip.
+public struct InlineIconSlotSpec: Equatable, Sendable {
+    public let id: String
+    public let width: CGFloat
+
+    public init(id: String, width: CGFloat) {
+        self.id = id
+        self.width = width
+    }
+}
+
+/// Result of packing right-aligned mirrored overflow icons inside a veil strip.
+public struct InlineIconLayoutResult: Equatable, Sendable {
+    public struct PlacedSlot: Equatable, Sendable {
+        public let id: String
+        /// Frame in local veil view coordinates (origin at bottom-left of veil strip).
+        public let localFrame: CGRect
+    }
+
+    public let placed: [PlacedSlot]
+    public let overflowCount: Int
+    /// Global AppKit X coordinate of the leftmost placed icon, or `nil` if no icons fit.
+    public let globalOccupiedMinX: CGFloat?
+}
+
+/// Pure geometry helpers for computing the veil rectangle, inline overflow icon packing, and hover hit-testing.
+/// All screen coordinates use AppKit coordinates (origin at bottom-left of primary screen, Y increases upward).
 public enum VeilGeometry {
-    /// Soft horizontal fade margin added outside the covered menu items so glyphs stay 100% opaque-covered
-    /// while left/right edges blend smoothly into the menu bar.
-    public static let edgeFadePadding: CGFloat = 4
+    /// Margin added outside detected Accessibility menu bounds so edge fades never reveal menu glyphs (e.g. "F" or "w").
+    public static let edgeFadePadding: CGFloat = 8
 
     /// Width of the Apple menu region from screen minX to the start of the active app name hitbox.
     public static let appleMenuEndX: CGFloat = 43
 
-    /// Horizontal padding inside macOS's bold active-app menu item title (left + right padding minus slight overlap).
+    /// Horizontal padding inside macOS's bold active-app menu item title.
     public static let appNameItemPadding: CGFloat = 16
+
+    /// Minimum left breathing room kept free inside the veil strip when packing inline icons,
+    /// ensuring the user always has an easy hover target to reveal the app menus.
+    public static let inlineIconsLeftReserve: CGFloat = 18
 
     /// Computes the start X (relative to `screenFrame.minX`) when Accessibility frames are unavailable,
     /// using the measured width of the frontmost app's name in the bold menu bar font.
     public static func estimatedStartX(for scope: CoverScope, measuredAppNameWidth: CGFloat?) -> CGFloat {
         switch scope {
         case .includeAppName:
-            // Starts cleanly in the gap between the Apple logo (~33pt) and the app name text (~53pt).
             return 37
         case .appMenusOnly:
             if let nameWidth = measuredAppNameWidth, nameWidth > 0 {
-                // Lands squarely in the gap between the active app title and the "File" glyph.
                 return appleMenuEndX + nameWidth + appNameItemPadding
             }
             return 130
@@ -80,28 +106,19 @@ public enum VeilGeometry {
     }
 
     /// Computes the veil frame on a given screen in AppKit coordinates.
-    ///
-    /// - Parameters:
-    ///   - screenFrame: Full screen frame (`NSScreen.frame`).
-    ///   - visibleFrame: Screen visible frame (`NSScreen.visibleFrame`).
-    ///   - detectedItemFramesAX: Menu item frames in Accessibility (top-left origin) coordinates, ordered left-to-right:
-    ///     index 0 = Apple menu, index 1 = App name menu, index 2... = File, Edit, View, etc.
-    ///   - scope: Whether to cover only app menus or also the app name.
-    ///   - measuredAppNameWidth: Measured width of the active app's name in bold menu bar font (used when AX is unavailable).
-    ///   - fallbackWidth: Width to cover when Accessibility frames are unavailable.
-    ///   - statusItemMinX: Optional AppKit global X coordinate of MenuVeil's own status item so the veil never covers it.
     public static func veilRect(
         screenFrame: CGRect,
         visibleFrame: CGRect,
         detectedItemFramesAX: [CGRect]?,
         scope: CoverScope,
         measuredAppNameWidth: CGFloat? = nil,
-        fallbackWidth: CGFloat = 220,
-        statusItemMinX: CGFloat? = nil
+        fallbackWidth: CGFloat = 240,
+        statusItemMinX: CGFloat? = nil,
+        overflowIndicatorFrameAX: CGRect? = nil,
+        coverOverflowIndicator: Bool = false
     ) -> CGRect? {
         let menuBarHeight = max(0, screenFrame.maxY - visibleFrame.maxY)
         guard menuBarHeight >= 18 else {
-            // Menu bar is auto-hidden or in full-screen where no menu bar is occupying space.
             return nil
         }
 
@@ -109,38 +126,48 @@ public enum VeilGeometry {
         let veilHeight = max(1, menuBarHeight - 1)
         let veilY = screenFrame.maxY - veilHeight
 
-        let hardMaxX: CGFloat
-        if let statusX = statusItemMinX, statusX > screenFrame.minX, statusX <= screenFrame.maxX {
-            hardMaxX = min(screenFrame.maxX - 8, statusX - 4)
-        } else {
-            hardMaxX = screenFrame.maxX - 8
-        }
-
         if let axFrames = detectedItemFramesAX, !axFrames.isEmpty {
             let startIndex = scope == .appMenusOnly ? 2 : 1
             guard axFrames.count > startIndex else {
-                // Active app has no menus in the target scope.
                 return nil
             }
             let targetFrames = axFrames[startIndex...]
             let minX = targetFrames.map(\.minX).min() ?? screenFrame.minX
             let maxX = targetFrames.map(\.maxX).max() ?? minX
 
-            // Ensure the detected items belong to this screen horizontally.
             guard minX < screenFrame.maxX && maxX > screenFrame.minX else {
                 return nil
             }
 
             let paddedMinX = max(screenFrame.minX + 2, minX - edgeFadePadding)
-            let paddedMaxX = min(screenFrame.maxX - 8, maxX + edgeFadePadding)
+            var paddedMaxX = min(screenFrame.maxX - 8, maxX + edgeFadePadding)
+
+            if let ov = overflowIndicatorFrameAX,
+               ov.minX > paddedMinX && ov.maxX <= screenFrame.maxX {
+                if coverOverflowIndicator {
+                    // Extend flush across macOS's redundant "«" chevron so mirrored icons flow seamlessly
+                    // into the native right-side status icons.
+                    paddedMaxX = max(paddedMaxX, min(screenFrame.maxX - 8, ov.maxX + 2))
+                } else {
+                    // Stop cleanly before "«" while keeping at least the menu bounds covered.
+                    paddedMaxX = min(paddedMaxX, max(maxX + 2, ov.minX - 2))
+                }
+            }
+
             let width = paddedMaxX - paddedMinX
             guard width > 4 else { return nil }
 
             return CGRect(x: paddedMinX, y: veilY, width: width, height: veilHeight)
         }
 
-        // Zero-permission fallback: accurately measure after the active app name and stay compact
-        // so right-side status icons remain untouched.
+        // Zero-permission fallback when Accessibility is not granted.
+        let hardMaxX: CGFloat
+        if let statusX = statusItemMinX, statusX > screenFrame.minX + 200, statusX <= screenFrame.maxX {
+            hardMaxX = min(screenFrame.maxX - 8, statusX - 4)
+        } else {
+            hardMaxX = screenFrame.maxX - 8
+        }
+
         let startX = screenFrame.minX + estimatedStartX(for: scope, measuredAppNameWidth: measuredAppNameWidth)
         let maxEndX = min(hardMaxX, screenFrame.maxX - 240)
         let endX = min(startX + fallbackWidth, maxEndX)
@@ -150,25 +177,75 @@ public enum VeilGeometry {
         return CGRect(x: startX, y: veilY, width: width, height: veilHeight)
     }
 
-    /// Returns true if `mouseLocation` (AppKit global coordinates) is inside the reveal trigger zone.
+    /// Packs overflow status icons right-aligned inside `veilRect` so they seamlessly extend the native status bar.
+    /// `items` are expected in right-to-left priority order (index 0 sits closest to the native right-side icons).
+    public static func layoutInlineIcons(
+        items: [InlineIconSlotSpec],
+        in veilRect: CGRect,
+        spacing: CGFloat = 2,
+        rightInset: CGFloat = 4
+    ) -> InlineIconLayoutResult {
+        guard !items.isEmpty, veilRect.width > inlineIconsLeftReserve + 24 else {
+            return InlineIconLayoutResult(placed: [], overflowCount: items.count, globalOccupiedMinX: nil)
+        }
+
+        let minLocalX = inlineIconsLeftReserve
+        var cursorRight = veilRect.width - rightInset
+        var placed: [InlineIconLayoutResult.PlacedSlot] = []
+        let iconHeight = min(24, max(16, veilRect.height - 4))
+        let iconY = (veilRect.height - iconHeight) / 2
+
+        for spec in items {
+            let w = min(max(spec.width, 22), 44)
+            let left = cursorRight - w
+            if left < minLocalX {
+                break
+            }
+            let frame = CGRect(x: left, y: iconY, width: w, height: iconHeight)
+            placed.append(.init(id: spec.id, localFrame: frame))
+            cursorRight = left - spacing
+        }
+
+        let globalMinX = placed.last.map { veilRect.minX + $0.localFrame.minX }
+        return InlineIconLayoutResult(
+            placed: placed,
+            overflowCount: max(0, items.count - placed.count),
+            globalOccupiedMinX: globalMinX
+        )
+    }
+
+    /// Returns true if `mouseLocation` (AppKit global coordinates) should reveal or keep revealed the veiled app menus.
+    ///
+    /// - When `isCurrentlyRevealed` is true, hovering anywhere over the full `File..Help` strip keeps the menus revealed.
+    /// - When `isCurrentlyRevealed` is false and inline overflow icons occupy the right side of the veil (`inlineIconsMinX != nil`),
+    ///   only hovering over the left reveal zone (`` + active app name + blank space left of the icons) reveals the menus,
+    ///   so moving directly onto the inline icons lets the user inspect and click them without them vanishing.
     public static func isMouseInTriggerZone(
         mouseLocation: CGPoint,
         screenFrame: CGRect,
         veilRect: CGRect,
-        triggerZone: HoverTriggerZone
+        triggerZone: HoverTriggerZone,
+        isCurrentlyRevealed: Bool = false,
+        inlineIconsMinX: CGFloat? = nil
     ) -> Bool {
         let menuBarBottomY = veilRect.minY - 2
         guard mouseLocation.y >= menuBarBottomY && mouseLocation.y <= screenFrame.maxY + 2 else {
             return false
         }
-        switch triggerZone {
-        case .entireMenuBar:
+
+        if triggerZone == .entireMenuBar && inlineIconsMinX == nil {
             return mouseLocation.x >= screenFrame.minX && mouseLocation.x <= screenFrame.maxX
-        case .leftMenuStrip:
-            // Trigger from the left edge of the screen through slightly past the right edge of the veil
-            // so hovering over the app name or moving into File/Edit immediately reveals the strip.
-            return mouseLocation.x >= screenFrame.minX && mouseLocation.x <= veilRect.maxX + 16
         }
+
+        if !isCurrentlyRevealed, let iconsMinX = inlineIconsMinX {
+            // Left reveal zone: Apple logo + active app name + empty space to the left of the inline icons.
+            let revealMaxX = max(veilRect.minX + 8, iconsMinX - 4)
+            return mouseLocation.x >= screenFrame.minX && mouseLocation.x <= revealMaxX
+        }
+
+        // Either already revealed (keep whole menu strip active while moving across File -> Help)
+        // or no inline icons are occupying the veil.
+        return mouseLocation.x >= screenFrame.minX && mouseLocation.x <= veilRect.maxX + 16
     }
 }
 
@@ -207,7 +284,7 @@ public struct HoverVeilStateMachine: Sendable {
         leftTriggerAt = nil
     }
 
-    /// Called when the user finishes interacting with a dropdown menu (click outside, mouse-up outside, or Escape).
+    /// Called when the user finishes interacting with a dropdown menu.
     public mutating func endMenuTracking(now: Date) {
         guard isMenuTrackingActive else { return }
         isMenuTrackingActive = false
@@ -232,7 +309,6 @@ public struct HoverVeilStateMachine: Sendable {
         }
 
         if isMenuTrackingActive {
-            // Popup menu closed (or wasn't opened) while cursor is outside trigger zone; start hide countdown.
             isMenuTrackingActive = false
             leftTriggerAt = now
             return
