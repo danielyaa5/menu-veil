@@ -225,7 +225,23 @@ final class VeilOverlayController {
                 self?.refreshBackdrops()
             }
         }
-        distributedObservers = [themeChanged]
+        let menuTrackingBegan = DistributedNotificationCenter.default().addObserver(
+            forName: Notification.Name("com.apple.HIToolbox.beginMenuTrackingNotification"),
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.stateMachine.registerMenuBarClick()
+            self?.updateVisibility(animated: true)
+        }
+        let menuTrackingEnded = DistributedNotificationCenter.default().addObserver(
+            forName: Notification.Name("com.apple.HIToolbox.endMenuTrackingNotification"),
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.stateMachine.endMenuTracking(now: Date())
+            self?.updateVisibility(animated: true)
+        }
+        distributedObservers = [themeChanged, menuTrackingBegan, menuTrackingEnded]
     }
 
     private func removeObservers() {
@@ -331,8 +347,9 @@ final class VeilOverlayController {
             defer: false
         )
         // Sit right above the menu bar so the cover hides app menu text while remaining click-through.
+        // Use `.transient` (not `.stationary`) so macOS automatically hides the veil during Mission Control / Exposé.
         panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.mainMenuWindow)) + 1)
-        panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
+        panel.collectionBehavior = [.canJoinAllSpaces, .transient, .ignoresCycle, .fullScreenAuxiliary]
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false
@@ -367,15 +384,38 @@ final class VeilOverlayController {
         let loc = NSEvent.mouseLocation
         let inTrigger = isMouseInAnyTriggerZone(loc)
         let popupOpen = (stateMachine.isRevealed || stateMachine.isMenuTrackingActive) && hasOpenMenuPopupWindow()
+        let missionControlActive = isMissionControlActive()
         let wasShown = stateMachine.shouldShowVeil
-        stateMachine.update(mouseInTriggerZone: inTrigger, hasOpenPopupMenu: popupOpen, now: Date())
+        stateMachine.update(
+            mouseInTriggerZone: inTrigger || missionControlActive,
+            hasOpenPopupMenu: popupOpen,
+            now: Date()
+        )
         if wasShown != stateMachine.shouldShowVeil {
             if stateMachine.shouldShowVeil {
                 // Re-measure active app menus right before re-veiling in case menus changed while revealed.
                 rebuildOverlays()
             }
-            updateVisibility(animated: true)
+            updateVisibility(animated: !missionControlActive)
         }
+    }
+
+    /// Detects when Mission Control / Exposé is open so the veil never leaves a floating patch over Spaces.
+    /// Works with zero permissions: macOS's `WindowManager` raises `Spaces Bar` (layer 14),
+    /// `App Icon Window` (layer 17), and `ExposeShieldWindow` (layer 19) strictly while Mission Control is open,
+    /// whereas normal desktop `WindowManager` windows stay at layer <= 0.
+    private func isMissionControlActive() -> Bool {
+        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] else {
+            return false
+        }
+        for w in list {
+            guard let owner = w[kCGWindowOwnerName as String] as? String, owner == "WindowManager" else { continue }
+            guard let layer = w[kCGWindowLayer as String] as? Int else { continue }
+            if layer >= 10 && layer <= 22 {
+                return true
+            }
+        }
+        return false
     }
 
     private func handleMouseDown() {
