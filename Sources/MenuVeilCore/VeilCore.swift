@@ -115,7 +115,8 @@ public enum VeilGeometry {
         fallbackWidth: CGFloat = 240,
         statusItemMinX: CGFloat? = nil,
         overflowIndicatorFrameAX: CGRect? = nil,
-        coverOverflowIndicator: Bool = false
+        coverOverflowIndicator: Bool = false,
+        leftmostVisibleStatusItemMinX: CGFloat? = nil
     ) -> CGRect? {
         let menuBarHeight = max(0, screenFrame.maxY - visibleFrame.maxY)
         guard menuBarHeight >= 18 else {
@@ -152,6 +153,12 @@ public enum VeilGeometry {
                     // Stop cleanly before "«" while keeping at least the menu bounds covered.
                     paddedMaxX = min(paddedMaxX, max(maxX + 2, ov.minX - 2))
                 }
+            }
+
+            // Never overlap the leftmost visibly drawn native right-side status icon.
+            if let visibleMinX = leftmostVisibleStatusItemMinX,
+               visibleMinX > paddedMinX + 20 && visibleMinX <= screenFrame.maxX {
+                paddedMaxX = min(paddedMaxX, visibleMinX - 2)
             }
 
             let width = paddedMaxX - paddedMinX
@@ -246,6 +253,29 @@ public enum VeilGeometry {
         // Either already revealed (keep whole menu strip active while moving across File -> Help)
         // or no inline icons are occupying the veil.
         return mouseLocation.x >= screenFrame.minX && mouseLocation.x <= veilRect.maxX + 16
+    }
+
+    /// Pure classifier for macOS Mission Control / Exposé windows.
+    ///
+    /// Note: Stage Manager raises small off-screen `App Icon Window` and `Gesture Blocking Overlay`
+    /// windows owned by `WindowManager` to layer 19 (e.g. `x = -288, w = 66..194`) even during normal use.
+    /// Real Mission Control creates full-width top-aligned overlays (`Spaces Bar` at layer 14 or
+    /// `ExposeShieldWindow` at layer 19 covering >= 90% of a display width at `y <= 4`).
+    public static func isMissionControlWindow(
+        ownerName: String,
+        layer: Int,
+        bounds: CGRect,
+        displayBoundsList: [CGRect]
+    ) -> Bool {
+        guard ownerName == "WindowManager", layer >= 10 && layer <= 22 else {
+            return false
+        }
+        return displayBoundsList.contains { display in
+            abs(bounds.minX - display.minX) <= 4
+                && abs(bounds.minY - display.minY) <= 4
+                && bounds.width >= display.width * 0.9
+                && bounds.height >= 60
+        }
     }
 }
 

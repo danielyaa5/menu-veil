@@ -183,4 +183,56 @@ final class MenuVeilCoreTests: XCTestCase {
         sm.setPaused(false)
         XCTAssertTrue(sm.shouldShowVeil)
     }
+
+    func testMissionControlClassifierIgnoresStageManagerLayer19Windows() {
+        let displays = [CGRect(x: 0, y: 0, width: 1440, height: 903)]
+
+        // Stage Manager off-screen thumbnails at layer 19 must NOT trigger Mission Control hiding
+        XCTAssertFalse(VeilGeometry.isMissionControlWindow(
+            ownerName: "WindowManager",
+            layer: 19,
+            bounds: CGRect(x: -288, y: 238, width: 66, height: 82),
+            displayBoundsList: displays
+        ))
+        XCTAssertFalse(VeilGeometry.isMissionControlWindow(
+            ownerName: "WindowManager",
+            layer: 19,
+            bounds: CGRect(x: -265, y: 130, width: 194, height: 180),
+            displayBoundsList: displays
+        ))
+
+        // Real Mission Control Spaces Bar (layer 14) and ExposeShieldWindow (layer 19) MUST trigger hiding
+        XCTAssertTrue(VeilGeometry.isMissionControlWindow(
+            ownerName: "WindowManager",
+            layer: 14,
+            bounds: CGRect(x: 0, y: 0, width: 1440, height: 96),
+            displayBoundsList: displays
+        ))
+        XCTAssertTrue(VeilGeometry.isMissionControlWindow(
+            ownerName: "WindowManager",
+            layer: 19,
+            bounds: CGRect(x: 0, y: 0, width: 1440, height: 903),
+            displayBoundsList: displays
+        ))
+    }
+
+    func testVeilRectNeverOverlapsLeftmostVisibleStatusIcon() {
+        let axItems = [
+            CGRect(x: 10, y: 0, width: 34, height: 30),
+            CGRect(x: 43, y: 0, width: 93, height: 30),
+            CGRect(x: 135, y: 0, width: 203, height: 30)
+        ]
+        let staleChevron = CGRect(x: 410, y: 1, width: 18, height: 27)
+        let rect = VeilGeometry.veilRect(
+            screenFrame: screen,
+            visibleFrame: visible,
+            detectedItemFramesAX: axItems,
+            scope: .appMenusOnly,
+            overflowIndicatorFrameAX: staleChevron,
+            coverOverflowIndicator: true,
+            leftmostVisibleStatusItemMinX: 378
+        )
+        XCTAssertNotNil(rect)
+        XCTAssertLessThanOrEqual(rect!.maxX, 376, "Veil must never cover a visible right-side status icon")
+    }
 }

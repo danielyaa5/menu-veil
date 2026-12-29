@@ -437,6 +437,7 @@ final class VeilOverlayController {
 
             let statusMinX = statusItemMinXProvider?(screen)
             let ovItems = overflowSnapshot?.overflowItems ?? []
+            let leftmostVisibleX = overflowSnapshot?.visibleItems.map(\.frameAX.minX).min()
 
             // First compute base rect to see if all overflow items fit cleanly (so we know whether to cover `«`).
             guard let baseRect = VeilGeometry.veilRect(
@@ -448,7 +449,8 @@ final class VeilOverlayController {
                 fallbackWidth: preferences.fallbackWidth,
                 statusItemMinX: statusMinX,
                 overflowIndicatorFrameAX: overflowSnapshot?.overflowIndicatorFrameAX,
-                coverOverflowIndicator: false
+                coverOverflowIndicator: false,
+                leftmostVisibleStatusItemMinX: leftmostVisibleX
             ) else {
                 panels[displayID]?.orderOut(nil)
                 veilRects.removeValue(forKey: displayID)
@@ -469,7 +471,8 @@ final class VeilOverlayController {
                 fallbackWidth: preferences.fallbackWidth,
                 statusItemMinX: statusMinX,
                 overflowIndicatorFrameAX: overflowSnapshot?.overflowIndicatorFrameAX,
-                coverOverflowIndicator: shouldCoverChevron
+                coverOverflowIndicator: shouldCoverChevron,
+                leftmostVisibleStatusItemMinX: leftmostVisibleX
             ) ?? baseRect
 
             let finalLayout = VeilGeometry.layoutInlineIcons(items: specs, in: finalRect)
@@ -622,10 +625,25 @@ final class VeilOverlayController {
         guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] else {
             return false
         }
+        let displayBoundsList = NSScreen.screens.compactMap { screen -> CGRect? in
+            guard let id = screen.displayID else { return nil }
+            return CGDisplayBounds(id)
+        }
         for w in list {
             guard let owner = w[kCGWindowOwnerName as String] as? String, owner == "WindowManager" else { continue }
             guard let layer = w[kCGWindowLayer as String] as? Int else { continue }
-            if layer >= 10 && layer <= 22 {
+            guard let bDict = w[kCGWindowBounds as String] as? [String: Any],
+                  let x = bDict["X"] as? Double,
+                  let y = bDict["Y"] as? Double,
+                  let width = bDict["Width"] as? Double,
+                  let height = bDict["Height"] as? Double else { continue }
+            let bounds = CGRect(x: x, y: y, width: width, height: height)
+            if VeilGeometry.isMissionControlWindow(
+                ownerName: owner,
+                layer: layer,
+                bounds: bounds,
+                displayBoundsList: displayBoundsList
+            ) {
                 return true
             }
         }

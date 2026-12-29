@@ -12,7 +12,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     init(overlayController: VeilOverlayController, preferences: VeilPreferences = .shared) {
         self.overlayController = overlayController
         self.preferences = preferences
-        self.statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        self.statusItem = NSStatusBar.system.statusItem(withLength: 24)
         super.init()
 
         updateIcon()
